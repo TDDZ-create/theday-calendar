@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Theday</string>
+    <string name="title_activity_main">Theday</string>
+    <string name="package_name">com.theday.calendar</string>
+    <string name="custom_url_scheme">com.theday.calendar</string>
+    <string name="widget_2x2_label">Theday · 极简日历 2×2</string>
+    <string name="widget_2x2_desc">极简纸本今日日历与紧凑倒数提示</string>
+    <string name="widget_4x2_label">Theday · 日历与倒数 4×2</string>
+    <string name="widget_4x2_desc">今日日历、置顶倒数日与每日名言</string>
+</resources>

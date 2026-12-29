@@ -1,0 +1,11 @@
+{
+  "appId": "com.theday.calendar",
+  "appName": "Theday",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#ECE7DE"
+  }
+}
