@@ -31,8 +31,8 @@ function buildManifestUrls(customPrefix) {
   list.push(
     { name: 'jsDelivr 国内节点', url: `https://cdn.jsdelivr.net/gh/${GITHUB_OWNER}/${GITHUB_REPO}@main/version.json` },
     { name: 'Fastly 加速节点', url: `https://fastly.jsdelivr.net/gh/${GITHUB_OWNER}/${GITHUB_REPO}@main/version.json` },
-    { name: '镜像节点 A', url: `https://ghfast.top/${rawGitHub}` },
-    { name: '镜像节点 B', url: `https://gh-proxy.com/${rawGitHub}` },
+    { name: '国内镜像 A (ghproxy.net)', url: `https://ghproxy.net/${rawGitHub}` },
+    { name: '国内镜像 B (gh-proxy)', url: `https://gh-proxy.com/${rawGitHub}` },
     { name: 'GitHub 直连', url: rawGitHub }
   );
   return list;
@@ -47,9 +47,9 @@ export function buildApkMirrorUrls(apkUrl, customPrefix) {
   }
   if (apkUrl.startsWith('https://github.com/')) {
     urls.push(
-      { label: '国内镜像 A (ghfast)', url: `https://ghfast.top/${apkUrl}` },
+      { label: '国内镜像 A (ghproxy.net)', url: `https://ghproxy.net/${apkUrl}` },
       { label: '国内镜像 B (gh-proxy)', url: `https://gh-proxy.com/${apkUrl}` },
-      { label: '国内镜像 C (ghproxy)', url: `https://ghproxy.net/${apkUrl}` },
+      { label: '国内镜像 C (edgeone)', url: `https://edgeone.gh-proxy.com/${apkUrl}` },
       { label: 'GitHub 源站', url: apkUrl }
     );
   } else {

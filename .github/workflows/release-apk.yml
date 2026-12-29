@@ -136,6 +136,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+          git reset --hard HEAD
+          git clean -fd -e "Theday-v*.apk"
           git checkout main
           git pull --rebase origin main
           node -e "
