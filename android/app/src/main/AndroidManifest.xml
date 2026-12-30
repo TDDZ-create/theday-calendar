@@ -25,26 +25,34 @@
             </intent-filter>
         </activity>
 
-        <!-- 2x2 极简日历桌面小组件 -->
+        <!-- 2x2 极简日历桌面小组件（支持跨零点自动刷新） -->
         <receiver
             android:name=".ThedayWidget2x2"
             android:label="@string/widget_2x2_label"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_info_2x2" />
         </receiver>
 
-        <!-- 4x2 日历+倒数+名言桌面小组件 -->
+        <!-- 4x2 日历+倒数+名言桌面小组件（支持跨零点自动刷新） -->
         <receiver
             android:name=".ThedayWidget4x2"
             android:label="@string/widget_4x2_label"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -65,4 +73,5 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 </manifest>

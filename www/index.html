@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="app-version" content="1.0.0" />
+  <meta name="app-version" content="1.1.0" />
   <meta name="theme-color" content="#ECE7DE" />
   <title>Theday</title>
   <link rel="stylesheet" href="css/style.css" />
@@ -11,7 +11,31 @@
 <body>
   <canvas id="confettiCanvas"></canvas>
 
-  <main class="app-shell">
+  <!-- 方案 C+ 放慢版：锯齿拆封揭幕开屏层（冷启动播一次，轻点可跳过） -->
+  <div id="splashRoot" class="splash-root" aria-label="Theday 开屏动画">
+    <div id="splashTop" class="splash-curtain top paper-grain"></div>
+    <div id="splashBottom" class="splash-curtain bottom paper-grain"></div>
+    <div class="splash-seam-flash"></div>
+  </div>
+
+  <!-- 跨年撕页专属仪式层（年份机械滚轮 + 香槟金烟花粒子 + Google Flow 专属配乐） -->
+  <div id="nyOverlay" class="ny-overlay" role="dialog" aria-modal="true" aria-label="跨年仪式">
+    <canvas id="nyCanvas"></canvas>
+    <div class="ny-content">
+      <div class="ny-kicker">NEW YEAR CEREMONY · 跨年时刻</div>
+      <div id="nyOdometer" class="ny-year-odometer tabular-nums"></div>
+      <div class="ny-divider"></div>
+      <h2 class="ny-heading">新年快乐</h2>
+      <p class="ny-wish">愿新年胜旧年，愿将来胜过往。<br />新的一年，从郑重翻开第一页开始。</p>
+      <button type="button" id="nyMusicToggle" class="ny-music-pill">
+        <span class="ny-music-dot"></span>
+        <span id="nyMusicText">♪ Midnight Glow · 跨年序曲</span>
+      </button>
+      <button type="button" id="nyCloseBtn" class="ny-enter-btn">翻开新一年第一页</button>
+    </div>
+  </div>
+
+  <main id="appShell" class="app-shell">
     <!-- 顶部极简导航栏 -->
     <header class="top-bar">
       <div class="brand-group">
@@ -217,10 +241,19 @@
           </details>
         </div>
 
-        <!-- 桌面小组件说明 -->
-        <div class="panel-card" style="font-size:12px; color:var(--muted); line-height:1.6;">
-          <div style="font-size:13px; font-weight:600; color:var(--paper-ink); margin-bottom:4px;">桌面小组件</div>
-          在手机桌面长按空白处 → 添加「服务卡片 / 窗口小工具」→ 找到 <strong>Theday</strong>，即可摆放 <strong>2×2 极简方卡</strong> 或 <strong>4×2 日历便签条</strong>，每次撕页或切换主题都会自动同步。
+        <!-- 桌面小组件说明 & 跨年仪式预演 -->
+        <div class="panel-card" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="row-between">
+            <div>
+              <div style="font-size:13px; font-weight:600;">跨年撕页仪式</div>
+              <div style="font-size:11px; color:var(--muted);">撕下 12 月 31 日迎接新一年时自动触发（含专属纯音乐）</div>
+            </div>
+            <button type="button" id="previewNewYearBtn" class="btn-subtle">预演</button>
+          </div>
+          <div style="border-top:1px solid var(--hairline); padding-top:10px; font-size:12px; color:var(--muted); line-height:1.6;">
+            <div style="font-size:13px; font-weight:600; color:var(--paper-ink); margin-bottom:4px;">桌面小组件（零冲突跨零点自动更新）</div>
+            在手机桌面长按空白处 → 添加「服务卡片 / 窗口小工具」→ 找到 <strong>Theday</strong>，即可摆放 <strong>2×2</strong> 或 <strong>4×2</strong> 卡片。桌面始终准时显示今天与准确倒数天数，未撕旧页仅在角落轻提示。
+          </div>
         </div>
       </div>
     </div>

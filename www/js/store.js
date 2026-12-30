@@ -262,7 +262,7 @@ export function saveNote(state, dateKey, text) {
   saveState(state);
 }
 
-// 同步当前展示数据至 Android 原生桌面小组件（2×2 与 4×2）
+// 同步当前数据至 Android 原生桌面小组件（原生层实时计算今天日期、农历、倒数日与待撕页数）
 export function syncAndroidWidget(state, activeEventId) {
   try {
     const cap = window.Capacitor;
@@ -270,31 +270,16 @@ export function syncAndroidWidget(state, activeEventId) {
     if (!plugin || typeof plugin.syncWidget !== 'function') return;
 
     const todayKey = getTodayKey();
-    const displayKey = state.realCurrentDate || todayKey;
-    const info = getDateInfo(displayKey);
-    const quote = getQuoteForDate(displayKey);
-    const pending = getPendingTearCount(state);
-
-    let evObj = state.events.find(e => e.id === activeEventId) || getPinnedEvent(state);
-    const ev = evObj ? computeEventForDate(evObj, displayKey) : null;
+    const quote = getQuoteForDate(todayKey);
+    const evObj = state.events.find(e => e.id === activeEventId) || getPinnedEvent(state);
 
     plugin.syncWidget({
       theme: state.theme || 'ivory',
-      dateKey: displayKey,
-      year: String(info.year),
-      month: `${info.month}月`,
-      monthEn: info.monthEn,
-      day: info.dayStr,
-      weekday: info.weekdayShort,
-      weekdayFull: info.weekdayFull,
-      lunar: info.lunarFull || '',
-      festival: info.festival || '',
-      pendingCount: pending,
-      eventPrefix: ev ? ev.prefix : '点击添加倒数日',
-      eventNum: ev ? ev.num : '',
-      eventUnit: ev ? ev.unit : '',
-      eventShortTitle: ev ? ev.shortTitle : 'Theday',
-      eventShortVal: ev ? ev.shortVal : (pending > 0 ? '待撕' : '今日'),
+      realCurrentDate: state.realCurrentDate || todayKey,
+      pinnedTitle: evObj ? evObj.title : '',
+      pinnedDate: evObj ? evObj.date : '',
+      pinnedKind: evObj ? (evObj.kind || 'countdown') : 'countdown',
+      pinnedRepeatYearly: Boolean(evObj && evObj.repeatYearly),
       quote: `「${quote.text}」— ${quote.author}`,
     });
   } catch (_) {}

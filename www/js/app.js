@@ -392,9 +392,7 @@ function completeTearAdvance() {
   const ev = evObj ? computeEventForDate(evObj, viewDateKey) : null;
 
   if (nextInfo.year > prevInfo.year) {
-    soundEngine.playMilestoneChime();
-    launchConfetti();
-    showToast(`新年快乐！欢迎来到 ${nextInfo.year} 年`);
+    openNewYearCeremony(prevInfo.year, nextInfo.year);
   } else if (ev && (ev.isToday || ev.isMilestone)) {
     soundEngine.playMilestoneChime();
     launchConfetti();
@@ -1000,6 +998,308 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // =========================================================
+// 方案 C+ 放慢版「锯齿拆封揭幕」开屏动画（仅冷启动播一次，轻点可跳过）
+// =========================================================
+function playColdStartSplash() {
+  const root = document.getElementById('splashRoot');
+  const cTop = document.getElementById('splashTop');
+  const cBot = document.getElementById('splashBottom');
+  const shell = document.getElementById('appShell');
+  if (!root || !cTop || !cBot) return;
+
+  const todayKey = getTodayKey();
+  const info = getDateInfo(todayKey);
+  const pinned = getPinnedEvent(state);
+  const ev = pinned ? computeEventForDate(pinned, todayKey) : null;
+
+  const dotCount = 23;
+  const mid = Math.floor(dotCount / 2);
+  const dotsHtml = Array.from({ length: dotCount }, (_, i) => {
+    const delay = 0.2 + Math.abs(i - mid) * 0.03;
+    return `<span class="splash-wave-dot" style="animation-delay:${delay.toFixed(3)}s;"></span>`;
+  }).join('');
+
+  cTop.innerHTML = `
+    <div class="splash-edge-row tabular-nums">
+      <span>${info.year} EDITION</span>
+      <span>${info.monthEn} ${info.dayStr}</span>
+    </div>
+    <div class="splash-top-center">
+      <div class="splash-brand-row">
+        <span class="splash-brand">Theday</span>
+        <span class="splash-accent-dot"></span>
+      </div>
+      <div class="splash-hairline"></div>
+    </div>
+  `;
+
+  cBot.innerHTML = `
+    <div class="splash-bottom-center">
+      <div class="splash-perf-wave">${dotsHtml}</div>
+      <div class="splash-date-row">
+        <span class="splash-day-num tabular-nums">${info.dayStr}</span>
+        <div class="splash-date-meta">
+          <span class="splash-ym tabular-nums">${info.year} · ${info.monthEn}</span>
+          <span class="splash-lunar">${info.weekdayFull} · ${info.lunarFull}</span>
+        </div>
+      </div>
+      ${ev ? `
+        <div class="splash-countdown-pill">
+          <span class="event-dot"></span>
+          <span>${esc(ev.prefix)}</span>
+          <span class="splash-countdown-val tabular-nums">${esc(ev.num)} ${esc(ev.unit)}</span>
+        </div>
+      ` : ''}
+    </div>
+    <div class="splash-edge-row tabular-nums">
+      <span>NO.${String(info.dayOfYear).padStart(3, '0')} / ${info.totalDaysInYear}</span>
+      <span>轻点跳过</span>
+    </div>
+  `;
+
+  root.classList.remove('unsealing');
+  root.classList.add('active');
+
+  let dismissed = false;
+  let tUnseal = null;
+  let tEnd = null;
+
+  const dismissNow = () => {
+    if (dismissed) return;
+    dismissed = true;
+    if (tUnseal) clearTimeout(tUnseal);
+    if (tEnd) clearTimeout(tEnd);
+    root.classList.remove('active', 'unsealing');
+  };
+
+  root.addEventListener('click', dismissNow, { once: true });
+
+  // 放慢版节奏：1.48s 时沿锯齿线拆封双幕退场，2.30s 完成无缝卸载
+  tUnseal = setTimeout(() => {
+    if (dismissed) return;
+    soundEngine.playUnsealWhisper();
+    root.classList.add('unsealing');
+    if (shell) {
+      shell.classList.remove('splash-settle');
+      void shell.offsetWidth;
+      shell.classList.add('splash-settle');
+    }
+  }, 1480);
+
+  tEnd = setTimeout(() => {
+    dismissNow();
+  }, 2320);
+}
+
+// =========================================================
+// 跨年撕页仪式（年份机械滚轮 + 香槟金极简烟花 + Google Flow 纯音乐）
+// =========================================================
+let nyRaf = 0;
+let nyParticles = [];
+let nyAmbientDust = [];
+let nyMusicMuted = false;
+
+function startNewYearCanvas() {
+  const canvas = document.getElementById('nyCanvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let W = window.innerWidth;
+  let H = window.innerHeight;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const palette = ['#F5DFAC', '#E8C67D', '#FAF6EE', '#E07A5F', '#F3C88B'];
+  nyParticles = [];
+  nyAmbientDust = Array.from({ length: 34 }, () => ({
+    x: Math.random() * W,
+    y: Math.random() * H,
+    r: 1 + Math.random() * 1.8,
+    vy: -12 - Math.random() * 20,
+    vx: (Math.random() - 0.5) * 10,
+    alpha: 0.18 + Math.random() * 0.45,
+    phase: Math.random() * Math.PI * 2,
+  }));
+
+  const spawnBurst = (bx, by) => {
+    const count = 34;
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.16;
+      const spd = 75 + Math.random() * 165;
+      nyParticles.push({
+        x: bx,
+        y: by,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        size: 1.8 + Math.random() * 2.2,
+        color: palette[i % palette.length],
+        life: 1,
+        decay: 0.52 + Math.random() * 0.35,
+      });
+    }
+  };
+
+  // 首波克制香槟金绽放
+  spawnBurst(W * 0.5, H * 0.28);
+  let nextBurstTimer = 1.1;
+  let last = performance.now();
+
+  const tick = (now) => {
+    const dt = Math.min(0.034, (now - last) / 1000);
+    last = now;
+
+    ctx.clearRect(0, 0, W, H);
+
+    // 柔和上升星尘
+    for (const d of nyAmbientDust) {
+      d.phase += dt * 1.8;
+      d.y += d.vy * dt;
+      d.x += (d.vx + Math.sin(d.phase) * 8) * dt;
+      if (d.y < -10) {
+        d.y = H + 10;
+        d.x = Math.random() * W;
+      }
+      ctx.globalAlpha = d.alpha * (0.65 + 0.35 * Math.sin(d.phase));
+      ctx.fillStyle = '#F5DFAC';
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 定时轻巧烟花
+    nextBurstTimer -= dt;
+    if (nextBurstTimer <= 0) {
+      nextBurstTimer = 1.65 + Math.random() * 1.1;
+      spawnBurst(W * (0.22 + Math.random() * 0.56), H * (0.18 + Math.random() * 0.28));
+    }
+
+    for (let i = nyParticles.length - 1; i >= 0; i--) {
+      const p = nyParticles[i];
+      p.vy += 120 * dt;
+      p.vx *= Math.pow(0.28, dt);
+      p.vy *= Math.pow(0.45, dt);
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt * p.decay;
+      if (p.life <= 0) {
+        nyParticles.splice(i, 1);
+        continue;
+      }
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * (0.4 + p.life * 0.6), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    nyRaf = requestAnimationFrame(tick);
+  };
+
+  if (nyRaf) cancelAnimationFrame(nyRaf);
+  nyRaf = requestAnimationFrame(tick);
+}
+
+function stopNewYearCanvas() {
+  if (nyRaf) {
+    cancelAnimationFrame(nyRaf);
+    nyRaf = 0;
+  }
+  const canvas = document.getElementById('nyCanvas');
+  if (canvas) {
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+}
+
+function openNewYearCeremony(fromYear, toYear) {
+  const overlay = document.getElementById('nyOverlay');
+  const odo = document.getElementById('nyOdometer');
+  const closeBtn = document.getElementById('nyCloseBtn');
+  const musicPill = document.getElementById('nyMusicToggle');
+  const musicText = document.getElementById('nyMusicText');
+  if (!overlay || !odo) return;
+
+  const sFrom = String(fromYear);
+  const sTo = String(toYear);
+  let html = '';
+  for (let i = 0; i < sTo.length; i++) {
+    const a = sFrom[i] || '0';
+    const b = sTo[i] || '0';
+    if (a === b) {
+      html += `<span class="ny-digit-slot">${esc(b)}</span>`;
+    } else {
+      html += `
+        <span class="ny-digit-slot">
+          <span class="ny-digit-strip" data-roll-delay="${(i * 120)}">
+            <span>${esc(a)}</span>
+            <span class="ny-new-digit">${esc(b)}</span>
+          </span>
+        </span>
+      `;
+    }
+  }
+  odo.innerHTML = html;
+  closeBtn.textContent = `翻开 ${toYear} 第一页`;
+
+  nyMusicMuted = !state.soundOn;
+  musicPill.classList.toggle('muted', nyMusicMuted);
+  musicText.textContent = nyMusicMuted ? '♪ 音乐已静音（点此开启）' : '♪ Midnight Glow · 跨年序曲';
+
+  overlay.classList.add('open');
+  startNewYearCanvas();
+
+  if (!nyMusicMuted) {
+    soundEngine.playNewYearMusic();
+  }
+
+  // 延迟 420ms 后触发年份数字滚轮平滑上翻
+  setTimeout(() => {
+    odo.querySelectorAll('.ny-digit-strip').forEach((strip) => {
+      const delay = Number(strip.dataset.rollDelay || 0);
+      setTimeout(() => strip.classList.add('rolled'), delay);
+    });
+  }, 420);
+}
+
+function closeNewYearCeremony() {
+  const overlay = document.getElementById('nyOverlay');
+  if (!overlay) return;
+  overlay.classList.remove('open');
+  soundEngine.stopNewYearMusic(false);
+  setTimeout(stopNewYearCanvas, 620);
+}
+
+document.getElementById('nyCloseBtn')?.addEventListener('click', () => {
+  soundEngine.playUiTick();
+  closeNewYearCeremony();
+});
+
+document.getElementById('nyMusicToggle')?.addEventListener('click', () => {
+  nyMusicMuted = !nyMusicMuted;
+  const pill = document.getElementById('nyMusicToggle');
+  const txt = document.getElementById('nyMusicText');
+  pill.classList.toggle('muted', nyMusicMuted);
+  if (nyMusicMuted) {
+    soundEngine.stopNewYearMusic(false);
+    txt.textContent = '♪ 音乐已静音（点此开启）';
+  } else {
+    const prevSound = soundEngine.soundOn;
+    soundEngine.soundOn = true;
+    soundEngine.playNewYearMusic();
+    soundEngine.soundOn = prevSound;
+    txt.textContent = '♪ Midnight Glow · 跨年序曲';
+  }
+});
+
+document.getElementById('previewNewYearBtn')?.addEventListener('click', () => {
+  soundEngine.playUiTick();
+  closeModal('settingsModal');
+  const curYear = new Date().getFullYear();
+  openNewYearCeremony(curYear, curYear + 1);
+});
+
+// =========================================================
 // 初始化启动
 // =========================================================
 soundEngine.configure({ soundOn: state.soundOn, hapticsOn: state.hapticsOn });
@@ -1009,3 +1309,4 @@ applyTheme(state.theme);
 selectPinnedEventIndex();
 resetEventForm();
 renderAll();
+playColdStartSplash();
