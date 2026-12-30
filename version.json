@@ -1,8 +1,8 @@
 {
-  "version": "1.2.0",
-  "apk_url": "https://github.com/TDDZ-create/theday-calendar/releases/download/v1.2.0/Theday-v1.2.0.apk",
-  "apk_size": 3432836,
-  "sha256": "02a7dc08263f4832a09be844b376a3982108f12f739d43ee2bbffeee5cc42d6e",
+  "version": "1.3.0",
+  "apk_url": "https://github.com/TDDZ-create/theday-calendar/releases/download/v1.3.0/Theday-v1.3.0.apk",
+  "apk_size": 3437067,
+  "sha256": "1675f52eeb6442d4d28bd42b6da2a9c6782b80a9ca3e4740950977547410ec7c",
   "notes": "现代极简手撕日历新版发布",
-  "updated_at": "2026-12-30T14:42:46.283Z"
+  "updated_at": "2026-12-30T15:06:08.538Z"
 }
