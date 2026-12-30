@@ -1,8 +1,8 @@
 {
-  "version": "1.0.0",
-  "apk_url": "https://github.com/TDDZ-create/theday-calendar/releases/download/v1.0.0/Theday-v1.0.0.apk",
-  "apk_size": 3123418,
-  "sha256": "26d38d652eb6c5c943b61b0ba1d3173c2dc182f66c4b972e8e854947df36bdf2",
-  "notes": "Theday 首个正式版：连续物理手撕、多层纸纤维音效、倒数/纪念日、421 条精选名言、2×2/4×2 桌面小组件与国内镜像应用内直装更新。",
-  "updated_at": "2026-12-29T15:35:30Z"
+  "version": "1.1.0",
+  "apk_url": "https://github.com/TDDZ-create/theday-calendar/releases/download/v1.1.0/Theday-v1.1.0.apk",
+  "apk_size": 3425574,
+  "sha256": "081f0d1ed053a874772f47af3015b2e33ea42454f01286794bec323cc0de6c6a",
+  "notes": "现代极简手撕日历新版发布",
+  "updated_at": "2026-12-30T14:17:29.731Z"
 }
