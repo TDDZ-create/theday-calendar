@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="app-version" content="1.2.0" />
+  <meta name="app-version" content="1.3.0" />
   <meta name="theme-color" content="#ECE7DE" />
   <title>Theday</title>
   <link rel="stylesheet" href="css/style.css" />
@@ -11,18 +11,18 @@
 <body>
   <canvas id="confettiCanvas"></canvas>
 
-  <!-- 方案 C+ 放慢版：锯齿拆封揭幕开屏层（冷启动播一次，轻点可跳过） -->
+  <!-- 锯齿拆封开屏层（冷启动播一次，轻点可跳过） -->
   <div id="splashRoot" class="splash-root" aria-label="Theday 开屏动画">
     <div id="splashTop" class="splash-curtain top paper-grain"></div>
     <div id="splashBottom" class="splash-curtain bottom paper-grain"></div>
     <div class="splash-seam-flash"></div>
   </div>
 
-  <!-- 四大专属仪式层（公历跨年 / 农历春节 / 生日 / 纪念日） -->
+  <!-- 重要时刻仪式层（公历跨年 / 农历春节 / 生日 / 纪念日） -->
   <div id="nyOverlay" class="ny-overlay" data-scene="newyear" role="dialog" aria-modal="true" aria-label="重要时刻仪式">
     <canvas id="nyCanvas"></canvas>
     <div class="ny-content">
-      <div id="nyKicker" class="ny-kicker">NEW YEAR CEREMONY · 跨年时刻</div>
+      <div id="nyKicker" class="ny-kicker">跨年时刻</div>
       <div id="nyHeroSlot"></div>
       <div id="nyOdometer" class="ny-year-odometer tabular-nums"></div>
       <div class="ny-divider"></div>
@@ -37,12 +37,11 @@
   </div>
 
   <main id="appShell" class="app-shell">
-    <!-- 顶部极简导航栏 -->
+    <!-- 顶部栏 -->
     <header class="top-bar">
       <div class="brand-group">
         <span class="brand-title">Theday</span>
-        <span id="statusDot" class="status-dot" aria-hidden="true"></span>
-        <span id="pendingChip" class="pending-chip hidden">待撕 1 页</span>
+        <span id="pendingChip" class="pending-chip hidden">待撕 1</span>
       </div>
       <div class="top-actions">
         <button id="freeModeBtn" type="button" class="tactile-pill" title="切换真实日期 / 自由试撕">
@@ -53,7 +52,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
           <span>今日</span>
         </button>
-        <button id="settingsBtn" type="button" class="tactile-pill icon-only" aria-label="设置与更新">
+        <button id="settingsBtn" type="button" class="tactile-pill icon-only" aria-label="偏好与更新">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button>
       </div>
@@ -65,7 +64,7 @@
         <div class="binder-bar">
           <span class="binder-pin"></span>
           <div class="binder-center">
-            <span class="binder-brand">THEDAY</span>
+            <span id="binderDate" class="binder-date tabular-nums">2026 · 十二月</span>
             <span id="ripMeter" class="rip-meter"></span>
           </div>
           <span class="binder-pin"></span>
@@ -79,8 +78,8 @@
       </div>
     </section>
 
-    <!-- 底部悬浮毛玻璃控制坞 -->
-    <nav class="floating-dock" aria-label="主操作栏">
+    <!-- 去嵌套极简底部操作栏 -->
+    <nav class="bottom-bar" aria-label="主操作栏">
       <button id="archiveBtn" type="button" class="dock-side-btn">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>
         <span>纸匣</span>
@@ -99,16 +98,16 @@
     </nav>
   </main>
 
-  <!-- 1. 倒数日 & 纪念日管理抽屉 -->
+  <!-- 1. 倒数日 / 生日 / 纪念日管理 -->
   <div id="eventsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="倒数与纪念日">
     <div class="bottom-sheet">
       <div class="sheet-handle"></div>
       <div class="sheet-header">
-        <h2 class="sheet-title">倒数日与纪念日</h2>
+        <h2 class="sheet-title">倒数与纪念日</h2>
         <button type="button" class="tactile-pill" data-close="eventsModal">完成</button>
       </div>
       <div class="sheet-body">
-        <form id="eventForm" class="panel-card" style="display:flex; flex-direction:column; gap:12px;">
+        <form id="eventForm" class="panel-card stack-md">
           <input type="hidden" id="evEditId" value="" />
           <div class="seg-control" id="evKindSeg">
             <div class="seg-thumb" id="evKindThumb"></div>
@@ -130,27 +129,27 @@
           </div>
           <div id="repeatRow" class="row-between">
             <div>
-              <div style="font-size:13px; font-weight:500;">每年循环</div>
-              <div style="font-size:11px; color:var(--muted);">过完今年自动倒数明年</div>
+              <div class="item-title">每年循环</div>
+              <div class="item-desc">过完今年后自动开始倒数明年</div>
             </div>
             <button type="button" id="evRepeatSwitch" class="switch" role="switch" aria-checked="false"></button>
           </div>
           <div class="row-between">
-            <div style="font-size:13px; font-weight:500;">置顶显示到日历正页与桌面小组件</div>
+            <div class="item-title">置顶到首页与桌面卡片</div>
             <button type="button" id="evPinSwitch" class="switch on" role="switch" aria-checked="true"></button>
           </div>
-          <div style="display:flex; gap:8px;">
+          <div class="row-gap-sm">
             <button type="submit" id="evSubmitBtn" class="btn-full">添加事件</button>
-            <button type="button" id="evCancelEditBtn" class="btn-subtle" style="height:42px; display:none;">取消</button>
+            <button type="button" id="evCancelEditBtn" class="btn-subtle tall hidden">取消</button>
           </div>
         </form>
 
-        <div id="eventsList" style="display:flex; flex-direction:column; gap:10px;"></div>
+        <div id="eventsList" class="stack-sm"></div>
       </div>
     </div>
   </div>
 
-  <!-- 2. 旧日纸匣抽屉 -->
+  <!-- 2. 旧日纸匣 -->
   <div id="archiveModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="旧日纸匣">
     <div class="bottom-sheet">
       <div class="sheet-handle"></div>
@@ -162,7 +161,7 @@
     </div>
   </div>
 
-  <!-- 3. 当日小记弹窗 -->
+  <!-- 3. 当日小记 -->
   <div id="noteModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="当日小记">
     <div class="bottom-sheet">
       <div class="sheet-handle"></div>
@@ -171,7 +170,7 @@
         <button type="button" class="tactile-pill" data-close="noteModal">取消</button>
       </div>
       <div class="sheet-body">
-        <div class="panel-card" style="display:flex; flex-direction:column; gap:12px;">
+        <div class="panel-card stack-md">
           <input type="hidden" id="noteDateKey" value="" />
           <div>
             <label class="field-label" for="noteTextarea">为这一天留下一句话（留空则清除）</label>
@@ -183,90 +182,64 @@
     </div>
   </div>
 
-  <!-- 4. 设置与国内镜像更新抽屉 -->
-  <div id="settingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="设置与更新">
+  <!-- 4. 偏好与更新（去工程味，自然克制文案） -->
+  <div id="settingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="偏好设置">
     <div class="bottom-sheet">
       <div class="sheet-handle"></div>
       <div class="sheet-header">
-        <h2 class="sheet-title">偏好与更新</h2>
+        <h2 class="sheet-title">偏好设置</h2>
         <button type="button" class="tactile-pill" data-close="settingsModal">完成</button>
       </div>
       <div class="sheet-body">
-        <!-- 纸本风格 -->
-        <div class="panel-card" style="display:flex; flex-direction:column; gap:10px;">
-          <div style="font-size:13px; font-weight:600;">极简纸本色</div>
+        <!-- 纸张色调 -->
+        <div class="panel-card stack-sm">
+          <div class="section-title">纸张色调</div>
           <div class="seg-control" id="themeSeg">
             <div class="seg-thumb" id="themeThumb"></div>
-            <button type="button" class="seg-btn" data-paper-theme="ivory">象牙美术纸</button>
-            <button type="button" class="seg-btn" data-paper-theme="mist">晨雾棉纸</button>
+            <button type="button" class="seg-btn" data-paper-theme="ivory">象牙纸</button>
+            <button type="button" class="seg-btn" data-paper-theme="mist">晨雾灰</button>
             <button type="button" class="seg-btn" data-paper-theme="charcoal">深夜炭黑</button>
           </div>
         </div>
 
-        <!-- 声音与震动 -->
-        <div class="panel-card" style="display:flex; flex-direction:column; gap:14px;">
+        <!-- 声音与触感 -->
+        <div class="panel-card stack-lg">
           <div class="row-between">
             <div>
-              <div style="font-size:13px; font-weight:500;">纸纤维撕裂音效</div>
-              <div style="font-size:11px; color:var(--muted);">拖拽锯齿微脆咔哒声与撕断纸响</div>
+              <div class="item-title">撕纸音效</div>
+              <div class="item-desc">撕页时的纸声与节日配乐</div>
             </div>
             <button type="button" id="soundSwitch" class="switch on" role="switch" aria-checked="true"></button>
           </div>
           <div class="row-between">
             <div>
-              <div style="font-size:13px; font-weight:500;">细腻震动反馈</div>
-              <div style="font-size:11px; color:var(--muted);">撕开锯齿与脱离瞬间的轻触震动</div>
+              <div class="item-title">触感震动</div>
+              <div class="item-desc">撕开纸页时的轻微震动反馈</div>
             </div>
             <button type="button" id="hapticsSwitch" class="switch on" role="switch" aria-checked="true"></button>
           </div>
         </div>
 
-        <!-- 免跳 GitHub 国内镜像直连更新 -->
-        <div class="panel-card" style="display:flex; flex-direction:column; gap:10px;">
-          <div class="row-between">
-            <div style="font-size:13px; font-weight:600;">国内镜像应用内更新</div>
-            <span id="versionBadge" style="font-size:12px; color:var(--muted); font-family:monospace;">v1.0.0</span>
-          </div>
-          <div id="updateStatusText" style="font-size:12px; color:var(--muted); line-height:1.5;">
-            无需跳转 GitHub，自动通过国内加速镜像检测并在应用内直接下载安装。
-          </div>
-          <div id="updateProgressBox" style="display:none;">
-            <div class="progress-track"><div id="updateProgressFill" class="progress-fill"></div></div>
-            <div id="updateProgressMeta" style="font-size:11px; color:var(--muted); display:flex; justify-content:space-between;"></div>
-          </div>
-          <div style="display:flex; gap:8px;">
-            <button type="button" id="checkUpdateBtn" class="btn-full">检查新版本</button>
-            <button type="button" id="installUpdateBtn" class="btn-full" style="display:none;">应用内立即更新</button>
-          </div>
-          <details style="margin-top:2px;">
-            <summary style="font-size:11px; color:var(--muted); cursor:pointer;">自定义镜像加速前缀（可选）</summary>
-            <div style="margin-top:8px; display:flex; gap:8px;">
-              <input id="customMirrorInput" class="field-input" style="font-size:12px; padding:8px 10px;" type="url" placeholder="例如 https://ghfast.top" />
-              <button type="button" id="saveMirrorBtn" class="btn-subtle" style="height:36px;">保存</button>
-            </div>
-          </details>
-        </div>
-
         <!-- 每日轻提醒 -->
-        <div class="panel-card" style="display:flex; flex-direction:column; gap:12px;">
+        <div class="panel-card stack-md">
           <div class="row-between">
             <div>
-              <div style="font-size:13px; font-weight:600;">每日撕页轻提醒</div>
-              <div style="font-size:11px; color:var(--muted);">若到点前已撕过今日页会自动静音不打扰</div>
+              <div class="item-title">每日撕页提醒</div>
+              <div class="item-desc">若到点前已经撕过今日页，将自动静音不打扰</div>
             </div>
             <button type="button" id="reminderSwitch" class="switch" role="switch" aria-checked="false"></button>
           </div>
-          <div id="reminderTimeRow" class="row-between" style="display:none;">
-            <span style="font-size:12px; color:var(--muted);">每日提醒时间</span>
+          <div id="reminderTimeRow" class="row-between hidden">
+            <span class="muted-copy">提醒时间</span>
             <input id="reminderTimeInput" class="time-input-pill tabular-nums" type="time" value="08:00" />
           </div>
         </div>
 
-        <!-- 四大仪式预演 -->
-        <div class="panel-card" style="display:flex; flex-direction:column; gap:10px;">
+        <!-- 特别时刻预览 -->
+        <div class="panel-card stack-sm">
           <div>
-            <div style="font-size:13px; font-weight:600;">重要时刻专属仪式</div>
-            <div style="font-size:11px; color:var(--muted); margin-top:2px;">撕到对应日子自动触发，也可随时点此预演</div>
+            <div class="section-title">特别时刻</div>
+            <div class="item-desc">撕到对应日子自动亮起，也可随时点此预览</div>
           </div>
           <div class="ceremony-preview-grid">
             <button type="button" class="btn-subtle" data-preview-ceremony="newyear">跨年</button>
@@ -276,44 +249,70 @@
           </div>
         </div>
 
-        <!-- 一键本地备份与恢复 -->
-        <div class="panel-card" style="display:flex; flex-direction:column; gap:10px;">
-          <div>
-            <div style="font-size:13px; font-weight:600;">本地数据备份与恢复</div>
-            <div style="font-size:11px; color:var(--muted); margin-top:2px;">换手机时可完整带走倒数日、生日、纸匣与所有私人小记</div>
+        <!-- 检查更新 -->
+        <div class="panel-card stack-sm">
+          <div class="row-between">
+            <div class="section-title">软件更新</div>
+            <span id="versionBadge" class="mono-badge">v1.3.0</span>
           </div>
-          <div style="display:flex; gap:8px;">
-            <button type="button" id="exportBackupBtn" class="btn-subtle" style="flex:1; height:36px;">导出 / 复制备份</button>
-            <button type="button" id="openImportBtn" class="btn-subtle" style="flex:1; height:36px;">恢复备份</button>
+          <div id="updateStatusText" class="muted-copy">
+            点击检查新版本，发现更新后可在应用内直接下载安装。
           </div>
-          <input id="backupFileInput" type="file" accept=".json,application/json" style="display:none;" />
+          <div id="updateProgressBox" class="hidden">
+            <div class="progress-track"><div id="updateProgressFill" class="progress-fill"></div></div>
+            <div id="updateProgressMeta" class="progress-meta"></div>
+          </div>
+          <div class="row-gap-sm">
+            <button type="button" id="checkUpdateBtn" class="btn-full">检查更新</button>
+            <button type="button" id="installUpdateBtn" class="btn-full hidden">立即更新</button>
+          </div>
+          <details class="mirror-details">
+            <summary class="mirror-summary">自定义下载加速地址（可选）</summary>
+            <div class="mirror-row">
+              <input id="customMirrorInput" class="field-input compact" type="url" placeholder="例如 https://ghproxy.net" />
+              <button type="button" id="saveMirrorBtn" class="btn-subtle">保存</button>
+            </div>
+          </details>
         </div>
 
-        <!-- 桌面小组件说明 -->
-        <div class="panel-card" style="font-size:12px; color:var(--muted); line-height:1.6;">
-          <div style="font-size:13px; font-weight:600; color:var(--paper-ink); margin-bottom:4px;">桌面小组件（零冲突跨零点自动更新）</div>
-          在手机桌面长按空白处 → 添加「服务卡片 / 窗口小工具」→ 找到 <strong>Theday</strong>，即可摆放 <strong>2×2</strong> 或 <strong>4×2</strong> 卡片。桌面始终准时显示今天与准确倒数天数，未撕旧页仅在角落轻提示。
+        <!-- 数据备份 -->
+        <div class="panel-card stack-sm">
+          <div>
+            <div class="section-title">数据备份</div>
+            <div class="item-desc">换手机时可完整保存你的倒数日、纸匣与小记</div>
+          </div>
+          <div class="row-gap-sm">
+            <button type="button" id="exportBackupBtn" class="btn-subtle flex-1">导出备份</button>
+            <button type="button" id="openImportBtn" class="btn-subtle flex-1">恢复备份</button>
+          </div>
+          <input id="backupFileInput" type="file" accept=".json,application/json" class="hidden" />
+        </div>
+
+        <!-- 桌面小组件 -->
+        <div class="panel-card muted-copy">
+          <div class="section-title" style="margin-bottom:4px;">桌面小组件</div>
+          在手机桌面长按空白处，添加「窗口小工具 / 服务卡片」找到 <strong>Theday</strong>，即可摆放 2×2 或 4×2 桌面日历，跨零点自动更新今天日期与倒数天数。
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 5. 恢复本地备份弹窗 -->
+  <!-- 5. 恢复备份弹窗 -->
   <div id="backupModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="恢复备份">
     <div class="bottom-sheet">
       <div class="sheet-handle"></div>
       <div class="sheet-header">
-        <h2 class="sheet-title">恢复本地备份</h2>
+        <h2 class="sheet-title">恢复备份</h2>
         <button type="button" class="tactile-pill" data-close="backupModal">取消</button>
       </div>
       <div class="sheet-body">
-        <div class="panel-card" style="display:flex; flex-direction:column; gap:12px;">
-          <button type="button" id="pickBackupFileBtn" class="btn-subtle" style="height:38px;">从本地选择 .json 备份文件</button>
+        <div class="panel-card stack-md">
+          <button type="button" id="pickBackupFileBtn" class="btn-subtle mid">选择本地备份文件 (.json)</button>
           <div>
-            <label class="field-label" for="backupPasteArea">或直接粘贴之前复制的备份文本</label>
+            <label class="field-label" for="backupPasteArea">或粘贴之前复制的备份文本</label>
             <textarea id="backupPasteArea" class="field-textarea" placeholder='{"app":"Theday","schema":1,...}'></textarea>
           </div>
-          <button type="button" id="confirmImportBtn" class="btn-full">确认恢复数据</button>
+          <button type="button" id="confirmImportBtn" class="btn-full">恢复数据</button>
         </div>
       </div>
     </div>

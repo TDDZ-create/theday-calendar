@@ -157,6 +157,8 @@ function applyTheme(themeKey) {
   });
 }
 
+const CN_MONTHS = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
+
 function buildSheetHTML(dateKey, isTop) {
   const info = getDateInfo(dateKey);
   const quote = getQuoteForDate(dateKey);
@@ -167,43 +169,46 @@ function buildSheetHTML(dateKey, isTop) {
   const isRealToday = dateKey === todayKey;
 
   const badgeHtml = info.festival
-    ? `<span class="day-badge">${esc(info.festival)}</span>`
+    ? `<span class="day-badge festival">${esc(info.festival)}</span>`
     : (isRealToday
       ? `<span class="day-badge">今日</span>`
-      : `<span class="day-serial tabular-nums">NO.${String(info.dayOfYear).padStart(3, '0')} / ${info.totalDaysInYear}</span>`);
+      : `<span class="day-serial tabular-nums">第 ${info.dayOfYear} 天 · 共 ${info.totalDaysInYear} 天</span>`);
 
-  const progBarHtml = (ev && ev.progress !== null && ev.progress !== undefined)
-    ? `<div class="event-prog-track"><div class="event-prog-fill" style="width:${(ev.progress * 100).toFixed(1)}%;"></div></div>`
+  const hasProg = ev && ev.progress !== null && ev.progress !== undefined;
+  const progRowHtml = hasProg
+    ? `
+      <div class="event-prog-row">
+        <div class="event-prog-track"><div class="event-prog-fill" style="width:${(ev.progress * 100).toFixed(1)}%;"></div></div>
+        <span class="event-prog-pct tabular-nums">${ev.progressPct}%</span>
+      </div>
+    `
     : '';
 
+  const isNumericVal = ev && /^\d+$/.test(String(ev.num));
   const eventHtml = ev
     ? `
       <button type="button" class="event-card" data-role="cycle-event">
-        <div class="event-left">
-          <span class="event-dot"></span>
+        <div class="event-card-top">
           <span class="event-prefix">${esc(ev.prefix)}</span>
+          <div class="event-right">
+            <span class="event-num tabular-nums ${isNumericVal ? '' : 'text-val'}">${esc(ev.num)}</span>
+            <span class="event-unit">${esc(ev.unit)}</span>
+          </div>
         </div>
-        <div class="event-right">
-          <span class="event-num tabular-nums">${esc(ev.num)}</span>
-          <span class="event-unit">${esc(ev.unit)}</span>
-        </div>
-        ${progBarHtml}
+        ${progRowHtml}
       </button>
     `
     : `
       <button type="button" class="event-card" data-role="open-events">
-        <div class="event-left">
-          <span class="event-dot"></span>
-          <span class="event-prefix">点击添加一个倒数日、生日或纪念日</span>
-        </div>
-        <div class="event-right">
+        <div class="event-card-top">
+          <span class="event-prefix">添加一个倒数日、生日或纪念日</span>
           <span class="event-unit">+ 新建</span>
         </div>
       </button>
     `;
 
   const quoteMain = userNote ? userNote : `「${quote.text}」`;
-  const quoteAuthor = userNote ? '当日小记 · 点此编辑' : `— ${quote.author}`;
+  const quoteAuthor = userNote ? '当日小记' : quote.author;
 
   return `
     <div>
@@ -212,13 +217,13 @@ function buildSheetHTML(dateKey, isTop) {
         ${isTop ? '<div id="ripGapBar" class="rip-gap-bar"></div>' : ''}
       </div>
       <div class="sheet-meta-row">
-        <span class="sheet-ym tabular-nums">${info.year} · ${info.monthEn}</span>
-        <span class="sheet-lunar">${info.weekdayFull} · ${info.lunarFull}</span>
+        <span class="sheet-meta-left cn-serif">${info.gzYear} · ${info.weekdayFull}</span>
+        <span class="sheet-meta-right cn-serif">${info.lunarFull}</span>
       </div>
     </div>
 
     <div class="sheet-hero">
-      <div class="day-number tabular-nums ${info.isWeekend ? 'weekend' : ''}">${info.dayStr}</div>
+      <div class="day-number tabular-nums ${info.isWeekend || info.festival ? 'weekend' : ''}">${info.dayStr}</div>
       <div class="day-sub-row">
         ${badgeHtml}
       </div>
@@ -229,8 +234,8 @@ function buildSheetHTML(dateKey, isTop) {
       <div class="quote-block" data-role="open-note">
         <p class="quote-text">${esc(quoteMain)}</p>
         <div class="quote-footer">
-          <span class="${userNote ? 'note-indicator' : ''}">${userNote ? '✦ 私人小记' : '点此写一句当日小记'}</span>
-          <span>${esc(quoteAuthor)}</span>
+          <span class="${userNote ? 'note-indicator' : ''}">${userNote ? '点此编辑小记' : '点此记一句小事'}</span>
+          <span class="cn-serif">${esc(quoteAuthor)}</span>
         </div>
       </div>
     </div>
@@ -242,6 +247,13 @@ function renderAll() {
   const activeEl = document.getElementById('activeSheet');
   const nextEl = document.getElementById('nextSheet');
   const nextDateKey = addDays(viewDateKey, 1);
+  const viewInfo = getDateInfo(viewDateKey);
+
+  // 装订条显示当前纸页的年份与中文月份（替代重复的品牌名）
+  const binderDate = document.getElementById('binderDate');
+  if (binderDate) {
+    binderDate.textContent = `${viewInfo.year} · ${CN_MONTHS[viewInfo.month - 1]}`;
+  }
 
   activeEl.innerHTML = buildSheetHTML(viewDateKey, true);
   nextEl.innerHTML = buildSheetHTML(nextDateKey, false);
@@ -280,14 +292,12 @@ function renderAll() {
   }
 
   const pending = getPendingTearCount(state);
-  const statusDot = document.getElementById('statusDot');
   const pendingChip = document.getElementById('pendingChip');
   const freeBtn = document.getElementById('freeModeBtn');
   const freeText = document.getElementById('freeModeText');
   const tearBtn = document.getElementById('tearBtn');
   const tearBtnText = document.getElementById('tearBtnText');
 
-  statusDot.classList.toggle('free', freeTearMode);
   freeBtn.classList.toggle('active-mode', freeTearMode);
   freeText.textContent = freeTearMode ? '试撕中' : '试撕';
 
@@ -714,7 +724,7 @@ function resetEventForm() {
   formRepeat = false;
   formPin = true;
   document.getElementById('evSubmitBtn').textContent = '添加事件';
-  document.getElementById('evCancelEditBtn').style.display = 'none';
+  document.getElementById('evCancelEditBtn').classList.add('hidden');
   syncEventFormUI();
 }
 
@@ -728,28 +738,29 @@ function renderEventsList() {
   const kindLabels = { countdown: '倒数', birthday: '生日', anniversary: '纪念' };
   box.innerHTML = state.events.map(ev => {
     const info = computeEventForDate(ev, refDate);
+    const isNum = /^\d+$/.test(String(info.num));
     return `
       <div class="panel-card event-list-item">
         <div class="row-between">
           <div>
-            <div style="font-size:14px; font-weight:600; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <div class="event-list-title">
               <span>${esc(ev.title)}</span>
-              <span class="day-badge" style="font-size:10px; padding:2px 7px;">${kindLabels[ev.kind] || '倒数'}</span>
-              ${ev.pinned ? '<span class="day-badge" style="font-size:10px; padding:2px 7px;">首页置顶</span>' : ''}
+              <span class="mini-tag">${kindLabels[ev.kind] || '倒数'}</span>
+              ${ev.pinned ? '<span class="mini-tag pinned">首页置顶</span>' : ''}
             </div>
-            <div class="event-list-meta" style="margin-top:3px;">${esc(info.subHint)}</div>
+            <div class="event-list-meta">${esc(info.subHint)}</div>
           </div>
-          <div style="text-align:right; flex-shrink:0;">
-            <span class="event-num tabular-nums">${esc(info.num)}</span>
+          <div class="event-list-num">
+            <span class="event-num tabular-nums ${isNum ? '' : 'text-val'}">${esc(info.num)}</span>
             <span class="event-unit">${esc(info.unit)}</span>
           </div>
         </div>
         ${info.progress !== null && info.progress !== undefined ? `
-          <div class="progress-track" style="margin:2px 0;">
+          <div class="progress-track">
             <div class="progress-fill" style="width:${(info.progress * 100).toFixed(1)}%;"></div>
           </div>
         ` : ''}
-        <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <div class="row-end">
           ${!ev.pinned ? `<button type="button" class="btn-subtle" data-pin="${ev.id}">置顶</button>` : ''}
           <button type="button" class="btn-subtle" data-edit="${ev.id}">编辑</button>
           <button type="button" class="btn-subtle danger" data-del="${ev.id}">删除</button>
@@ -782,7 +793,7 @@ function renderEventsList() {
       formRepeat = Boolean(target.repeatYearly);
       formPin = Boolean(target.pinned);
       document.getElementById('evSubmitBtn').textContent = '保存修改';
-      document.getElementById('evCancelEditBtn').style.display = 'inline-flex';
+      document.getElementById('evCancelEditBtn').classList.remove('hidden');
       syncEventFormUI();
     });
   });
@@ -880,16 +891,16 @@ function renderArchiveList() {
     const quote = getQuoteForDate(item.date);
     const note = state.notes[item.date] || '';
     return `
-      <div class="panel-card" style="display:flex; flex-direction:column; gap:8px;">
+      <div class="panel-card stack-sm">
         <div class="row-between">
-          <div style="display:flex; align-items:baseline; gap:8px;">
-            <span style="font-size:24px; font-weight:300; letter-spacing:-0.04em;" class="tabular-nums">${info.dayStr}</span>
-            <span style="font-size:12px; color:var(--muted);">${info.year}.${String(info.month).padStart(2, '0')} · ${info.weekdayShort} · ${info.lunarFull}</span>
+          <div class="row-gap-sm">
+            <span class="archive-day-num tabular-nums">${info.dayStr}</span>
+            <span class="muted-copy">${info.year}.${String(info.month).padStart(2, '0')} · ${info.weekdayShort} · ${info.lunarFull}</span>
           </div>
           <button type="button" class="btn-subtle" data-edit-note="${item.date}">${note ? '改小记' : '写小记'}</button>
         </div>
-        <div style="font-size:12px; line-height:1.55; opacity:0.84;">
-          ${note ? `<span style="color:var(--accent); font-weight:500;">小记：</span>${esc(note)}` : `「${esc(quote.text)}」— ${esc(quote.author)}`}
+        <div class="archive-quote">
+          ${note ? `<span class="archive-note-label">小记：</span>${esc(note)}` : `「${esc(quote.text)}」— ${esc(quote.author)}`}
         </div>
       </div>
     `;
@@ -978,7 +989,7 @@ function syncReminderUI() {
   const sw = document.getElementById('reminderSwitch');
   sw.classList.toggle('on', Boolean(state.reminderOn));
   sw.setAttribute('aria-checked', String(Boolean(state.reminderOn)));
-  document.getElementById('reminderTimeRow').style.display = state.reminderOn ? 'flex' : 'none';
+  document.getElementById('reminderTimeRow').classList.toggle('hidden', !state.reminderOn);
   document.getElementById('reminderTimeInput').value = state.reminderTime || '08:00';
 }
 
@@ -1102,28 +1113,28 @@ document.getElementById('checkUpdateBtn').addEventListener('click', async () => 
   const progBox = document.getElementById('updateProgressBox');
 
   btn.disabled = true;
-  btn.textContent = '正在测速检测镜像…';
-  installBtn.style.display = 'none';
-  progBox.style.display = 'none';
+  btn.textContent = '正在检查…';
+  installBtn.classList.add('hidden');
+  progBox.classList.add('hidden');
 
   const res = await checkMirrorUpdate(state.customMirrorPrefix);
   btn.disabled = false;
   btn.textContent = '重新检查';
 
   if (!res.ok) {
-    statusEl.textContent = `检查失败（${res.error}），可稍后重试或填写自定义镜像前缀。`;
+    statusEl.textContent = `暂时无法连接更新服务器（${res.error}），可稍后重试。`;
     return;
   }
 
   if (!res.hasUpdate) {
-    statusEl.textContent = `当前 v${res.currentVersion} 已是最新版本（经由 ${res.sourceName} 核验）。`;
+    statusEl.textContent = `当前 v${res.currentVersion} 已是最新版本。`;
     return;
   }
 
   pendingUpdateInfo = res;
   const sizeMb = res.apkSize ? ` · ${(res.apkSize / 1048576).toFixed(1)} MB` : '';
-  statusEl.textContent = `发现新版本 v${res.latestVersion}${sizeMb}（经由 ${res.sourceName}）：${res.notes}`;
-  installBtn.style.display = 'block';
+  statusEl.textContent = `发现新版本 v${res.latestVersion}${sizeMb}：${res.notes}`;
+  installBtn.classList.remove('hidden');
 });
 
 document.getElementById('installUpdateBtn').addEventListener('click', async () => {
@@ -1136,10 +1147,10 @@ document.getElementById('installUpdateBtn').addEventListener('click', async () =
   const progMeta = document.getElementById('updateProgressMeta');
 
   installBtn.disabled = true;
-  installBtn.textContent = '镜像下载中…';
-  progBox.style.display = 'block';
+  installBtn.textContent = '下载中…';
+  progBox.classList.remove('hidden');
   progFill.style.width = '4%';
-  progMeta.innerHTML = '<span>连接国内加速镜像…</span><span>0%</span>';
+  progMeta.innerHTML = '<span>正在连接下载节点…</span><span>0%</span>';
 
   const res = await startInAppMirrorInstall(pendingUpdateInfo, (ev) => {
     const pct = Math.max(0, Math.min(100, Number(ev.percent || 0)));
@@ -1192,8 +1203,8 @@ function playColdStartSplash() {
 
   cTop.innerHTML = `
     <div class="splash-edge-row tabular-nums">
-      <span>${info.year} EDITION</span>
-      <span>${info.monthEn} ${info.dayStr}</span>
+      <span>${info.year}</span>
+      <span>${CN_MONTHS[info.month - 1]} ${info.dayStr} 日</span>
     </div>
     <div class="splash-top-center">
       <div class="splash-brand-row">
@@ -1210,20 +1221,19 @@ function playColdStartSplash() {
       <div class="splash-date-row">
         <span class="splash-day-num tabular-nums">${info.dayStr}</span>
         <div class="splash-date-meta">
-          <span class="splash-ym tabular-nums">${info.year} · ${info.monthEn}</span>
-          <span class="splash-lunar">${info.weekdayFull} · ${info.lunarFull}</span>
+          <span class="splash-ym cn-serif">${info.gzYear} · ${info.weekdayFull}</span>
+          <span class="splash-lunar cn-serif">${info.lunarFull}</span>
         </div>
       </div>
       ${ev ? `
         <div class="splash-countdown-pill">
-          <span class="event-dot"></span>
           <span>${esc(ev.prefix)}</span>
           <span class="splash-countdown-val tabular-nums">${esc(ev.num)} ${esc(ev.unit)}</span>
         </div>
       ` : ''}
     </div>
     <div class="splash-edge-row tabular-nums">
-      <span>NO.${String(info.dayOfYear).padStart(3, '0')} / ${info.totalDaysInYear}</span>
+      <span>第 ${info.dayOfYear} / ${info.totalDaysInYear} 天</span>
       <span>轻点跳过</span>
     </div>
   `;
@@ -1415,7 +1425,7 @@ function openCeremony(scene, opts = {}) {
   if (scene === 'newyear') {
     const fromYear = opts.fromYear || new Date().getFullYear();
     const toYear = opts.toYear || (fromYear + 1);
-    kicker.textContent = 'NEW YEAR CEREMONY · 跨年时刻';
+    kicker.textContent = '跨年时刻';
     odo.style.display = 'flex';
     const sFrom = String(fromYear);
     const sTo = String(toYear);
@@ -1443,7 +1453,7 @@ function openCeremony(scene, opts = {}) {
   } else if (scene === 'spring') {
     const fromGz = opts.fromGanzhi || '丙午马年';
     const toGz = opts.toGanzhi || '丁未羊年';
-    kicker.textContent = 'SPRING FESTIVAL · 农历春节';
+    kicker.textContent = '农历春节';
     heroSlot.innerHTML = `
       <div class="ny-hero-badge">${esc(toGz)}</div>
       <div class="ny-hero-sub">辞别 ${esc(fromGz)} · 喜迎正月初一</div>
@@ -1454,7 +1464,7 @@ function openCeremony(scene, opts = {}) {
   } else if (scene === 'birthday') {
     const title = opts.title || '生日快乐';
     const age = opts.age || 0;
-    kicker.textContent = 'HAPPY BIRTHDAY · 生辰之喜';
+    kicker.textContent = '生辰之喜';
     heroSlot.innerHTML = `
       <svg class="ny-candle-icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="M32 10c3 5 5 8 5 11a5 5 0 0 1-10 0c0-3 2-6 5-11z" fill="#F5DFAC" stroke="#F5DFAC"/>
@@ -1471,7 +1481,7 @@ function openCeremony(scene, opts = {}) {
   } else {
     const title = opts.title || '重要纪念日';
     const milestone = opts.milestoneLabel || '第 365 天';
-    kicker.textContent = 'ANNIVERSARY · 珍贵纪念';
+    kicker.textContent = '珍贵纪念';
     heroSlot.innerHTML = `
       <div class="ny-hero-badge">${esc(milestone)}</div>
       <div class="ny-hero-sub">${esc(title)}</div>
