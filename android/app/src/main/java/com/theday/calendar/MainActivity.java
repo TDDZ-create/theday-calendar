@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(MirrorUpdaterPlugin.class);
         registerPlugin(ThedayWidgetPlugin.class);
+        registerPlugin(DailyReminderPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

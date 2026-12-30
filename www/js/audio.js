@@ -1,4 +1,4 @@
-// Theday 纸张纤维撕裂音效与细腻震动触觉反馈引擎
+// Theday 纸张纤维撕裂音效、细腻震动与四套专属仪式音频引擎
 
 class SoundAndHaptics {
   constructor() {
@@ -6,6 +6,9 @@ class SoundAndHaptics {
     this.soundOn = true;
     this.hapticsOn = true;
     this.variantCursor = 0;
+    this.nyAudio = null;
+    this.nyFadeTimer = null;
+    this.melodyTimers = [];
   }
 
   configure({ soundOn, hapticsOn }) {
@@ -38,7 +41,6 @@ class SoundAndHaptics {
     } catch (_) {}
   }
 
-  // Apple 触觉微嗒声（切换主题、点击胶囊按钮）
   playUiTick() {
     this._haptic('LIGHT', 5);
     const ctx = this._getCtx();
@@ -56,7 +58,6 @@ class SoundAndHaptics {
     osc.stop(now + 0.02);
   }
 
-  // 拖拽撕开顶部锯齿时：单颗纸纤维断裂的微脆爆裂声 + 轻微触觉震动
   playPerforationSnap(progress) {
     this._haptic('LIGHT', 6);
     const ctx = this._getCtx();
@@ -96,7 +97,6 @@ class SoundAndHaptics {
     src.start(now);
   }
 
-  // 纸页彻底撕断脱离：3 种细微音色变体轮换（不规则纸纤维连裂 + 厚纸身低频共鸣 + 空气轻拂尾音）
   playPaperDetachRip(intensity = 1) {
     this._haptic('MEDIUM', 16);
     const ctx = this._getCtx();
@@ -106,7 +106,6 @@ class SoundAndHaptics {
     const variant = this.variantCursor++ % 3;
     const pitchScale = [0.95, 1.0, 1.07][variant];
 
-    // 层 A：不规则纸纤维连裂脉冲群
     const durA = 0.165;
     const lenA = Math.floor(sr * durA);
     const bufA = ctx.createBuffer(1, lenA, sr);
@@ -135,7 +134,6 @@ class SoundAndHaptics {
     srcA.connect(bpA).connect(gainA).connect(ctx.destination);
     srcA.start(now);
 
-    // 层 B：厚磅特种纸弹脱瞬间的温润纸身共鸣
     const durB = 0.24;
     const lenB = Math.floor(sr * durB);
     const bufB = ctx.createBuffer(1, lenB, sr);
@@ -162,7 +160,6 @@ class SoundAndHaptics {
     srcB.start(now + 0.02);
   }
 
-  // 开屏锯齿拆封微声（克制柔和）
   playUnsealWhisper() {
     const ctx = this._getCtx();
     if (!ctx) return;
@@ -197,7 +194,115 @@ class SoundAndHaptics {
     src.start(now);
   }
 
-  // 跨年专属 Google Flow 纯音乐（带柔和淡入淡出）
+  // 通用柔和乐器单音（钟琴/八音盒/古筝拨弦/柔音钢琴）
+  _playVoiceNote(ctx, freq, startOffset, duration, vol = 0.075, timbre = 'piano') {
+    const t0 = ctx.currentTime + startOffset;
+    const osc = ctx.createOscillator();
+    const overtone = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const ovGain = ctx.createGain();
+
+    if (timbre === 'guzheng') {
+      osc.type = 'triangle';
+      overtone.type = 'sine';
+      overtone.frequency.setValueAtTime(freq * 2.0, t0);
+      ovGain.gain.setValueAtTime(vol * 0.35, t0);
+      ovGain.gain.exponentialRampToValueAtTime(0.0006, t0 + duration * 0.65);
+    } else if (timbre === 'musicbox') {
+      osc.type = 'sine';
+      overtone.type = 'sine';
+      overtone.frequency.setValueAtTime(freq * 3.0, t0);
+      ovGain.gain.setValueAtTime(vol * 0.22, t0);
+      ovGain.gain.exponentialRampToValueAtTime(0.0006, t0 + duration * 0.45);
+    } else {
+      osc.type = 'sine';
+      overtone.type = 'triangle';
+      overtone.frequency.setValueAtTime(freq * 2.0, t0);
+      ovGain.gain.setValueAtTime(vol * 0.18, t0);
+      ovGain.gain.exponentialRampToValueAtTime(0.0006, t0 + duration * 0.55);
+    }
+
+    osc.frequency.setValueAtTime(freq, t0);
+    gain.gain.setValueAtTime(0.0008, t0);
+    gain.gain.linearRampToValueAtTime(vol, t0 + 0.018);
+    gain.gain.exponentialRampToValueAtTime(0.0007, t0 + duration);
+
+    osc.connect(gain).connect(ctx.destination);
+    overtone.connect(ovGain).connect(ctx.destination);
+    osc.start(t0);
+    overtone.start(t0);
+    osc.stop(t0 + duration + 0.04);
+    overtone.stop(t0 + duration + 0.04);
+  }
+
+  // 四大仪式专属配乐：newyear (Midnight Glow MP3) | spring (五声古筝钟韵) | birthday (八音盒生日歌) | anniversary (温柔钢琴和弦)
+  playCeremonyAudio(scene = 'newyear') {
+    this.stopCeremonyAudio(true);
+    if (!this.soundOn) return false;
+
+    if (scene === 'newyear') {
+      return this.playNewYearMusic();
+    }
+
+    const ctx = this._getCtx();
+    if (!ctx) return false;
+
+    if (scene === 'spring') {
+      // 清雅中国风五声音阶古筝轮指 + 柔和钟韵（循环播放）
+      const runLoop = () => {
+        const c = this._getCtx();
+        if (!c) return;
+        const seq = [
+          [261.63, 0.00, 1.4], [293.66, 0.24, 1.2], [329.63, 0.48, 1.3], [392.00, 0.72, 1.5],
+          [440.00, 1.02, 1.4], [523.25, 1.32, 1.9], [659.25, 1.85, 1.6], [587.33, 2.25, 1.4],
+          [523.25, 2.65, 1.6], [440.00, 3.05, 1.5], [392.00, 3.45, 2.0], [523.25, 4.10, 2.2],
+        ];
+        seq.forEach(([f, t, d]) => this._playVoiceNote(c, f, t, d, 0.068, 'guzheng'));
+      };
+      runLoop();
+      this.melodyTimers.push(setInterval(runLoop, 6400));
+      return true;
+    }
+
+    if (scene === 'birthday') {
+      // 温暖八音盒版《祝你生日快乐》柔缓前两句（循环播放）
+      const runLoop = () => {
+        const c = this._getCtx();
+        if (!c) return;
+        const seq = [
+          [392.00, 0.00, 0.65], [392.00, 0.34, 0.55], [440.00, 0.64, 0.95], [392.00, 1.18, 0.95],
+          [523.25, 1.72, 1.05], [493.88, 2.28, 1.75],
+          [392.00, 3.35, 0.65], [392.00, 3.69, 0.55], [440.00, 3.99, 0.95], [392.00, 4.53, 0.95],
+          [587.33, 5.07, 1.05], [523.25, 5.63, 2.05],
+        ];
+        seq.forEach(([f, t, d]) => this._playVoiceNote(c, f, t, d, 0.072, 'musicbox'));
+      };
+      runLoop();
+      this.melodyTimers.push(setInterval(runLoop, 7900));
+      return true;
+    }
+
+    // anniversary：温柔柔音钢琴 Cmaj9 -> Fmaj9 缓和弦琶音
+    const runLoop = () => {
+      const c = this._getCtx();
+      if (!c) return;
+      const seq = [
+        [261.63, 0.00, 2.2], [329.63, 0.28, 2.0], [392.00, 0.56, 2.0], [493.88, 0.88, 2.1], [587.33, 1.24, 2.2],
+        [349.23, 2.45, 2.2], [440.00, 2.75, 2.0], [523.25, 3.05, 2.0], [659.25, 3.40, 2.4],
+      ];
+      seq.forEach(([f, t, d]) => this._playVoiceNote(c, f, t, d, 0.062, 'piano'));
+    };
+    runLoop();
+    this.melodyTimers.push(setInterval(runLoop, 6200));
+    return true;
+  }
+
+  stopCeremonyAudio(immediate = false) {
+    this.melodyTimers.forEach(id => clearInterval(id));
+    this.melodyTimers = [];
+    this.stopNewYearMusic(immediate);
+  }
+
   playNewYearMusic() {
     this.stopNewYearMusic(true);
     if (!this.soundOn) return false;
@@ -208,11 +313,8 @@ class SoundAndHaptics {
       this.nyAudio = audio;
       const p = audio.play();
       if (p && typeof p.catch === 'function') {
-        p.catch(() => {
-          this.playMilestoneChime();
-        });
+        p.catch(() => this.playMilestoneChime());
       }
-      // 1.2s 平滑淡入到 0.85
       if (this.nyFadeTimer) clearInterval(this.nyFadeTimer);
       let step = 0;
       this.nyFadeTimer = setInterval(() => {
@@ -260,7 +362,6 @@ class SoundAndHaptics {
     }, 65);
   }
 
-  // 抵达纪念日/节日/跨年时的清透铃音
   playMilestoneChime() {
     const ctx = this._getCtx();
     if (!ctx) return;

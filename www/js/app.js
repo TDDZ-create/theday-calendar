@@ -1,9 +1,11 @@
-// Theday 主应用逻辑：真·连续物理手撕引擎 + 2A 真实日期仪式感 + 倒数/纪念日 + 旧日纸匣 + 镜像直连更新
+// Theday v1.2.0 主应用逻辑：真·连续物理手撕 + 四大专属仪式 + 倒数进度条 + 每日轻提醒 + 本地备份
 
-import { addDays, diffDays, getDateInfo } from './lunar.js';
+import { addDays, getDateInfo } from './lunar.js';
 import { getQuoteForDate } from './quotes.js';
 import {
   addOrUpdateEvent,
+  applyBackupJson,
+  buildBackupJson,
   computeEventForDate,
   deleteEvent,
   getPendingTearCount,
@@ -14,6 +16,7 @@ import {
   recordTornPage,
   saveNote,
   saveState,
+  syncAndroidReminder,
   syncAndroidWidget,
 } from './store.js';
 import { soundEngine } from './audio.js';
@@ -49,11 +52,11 @@ function showToast(msg) {
   el.textContent = msg;
   el.classList.add('show');
   if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
 }
 
 // =========================================================
-// 轻量级礼花粒子（仅在跨年 / 倒数日当天 / 整百纪念日点亮仪式感）
+// 轻量级礼花粒子（用于普通倒数日当天）
 // =========================================================
 const confettiCanvas = document.getElementById('confettiCanvas');
 const confettiCtx = confettiCanvas.getContext('2d');
@@ -146,7 +149,6 @@ function applyTheme(themeKey) {
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) metaTheme.setAttribute('content', THEME_META_COLOR[valid]);
 
-  // 更新设置中的苹果分段滑块
   const idx = ['ivory', 'mist', 'charcoal'].indexOf(valid);
   const thumb = document.getElementById('themeThumb');
   if (thumb) thumb.style.transform = `translateX(${idx * 100}%)`;
@@ -170,6 +172,10 @@ function buildSheetHTML(dateKey, isTop) {
       ? `<span class="day-badge">今日</span>`
       : `<span class="day-serial tabular-nums">NO.${String(info.dayOfYear).padStart(3, '0')} / ${info.totalDaysInYear}</span>`);
 
+  const progBarHtml = (ev && ev.progress !== null && ev.progress !== undefined)
+    ? `<div class="event-prog-track"><div class="event-prog-fill" style="width:${(ev.progress * 100).toFixed(1)}%;"></div></div>`
+    : '';
+
   const eventHtml = ev
     ? `
       <button type="button" class="event-card" data-role="cycle-event">
@@ -181,13 +187,14 @@ function buildSheetHTML(dateKey, isTop) {
           <span class="event-num tabular-nums">${esc(ev.num)}</span>
           <span class="event-unit">${esc(ev.unit)}</span>
         </div>
+        ${progBarHtml}
       </button>
     `
     : `
       <button type="button" class="event-card" data-role="open-events">
         <div class="event-left">
           <span class="event-dot"></span>
-          <span class="event-prefix">点击添加一个倒数日或纪念日</span>
+          <span class="event-prefix">点击添加一个倒数日、生日或纪念日</span>
         </div>
         <div class="event-right">
           <span class="event-unit">+ 新建</span>
@@ -239,7 +246,6 @@ function renderAll() {
   activeEl.innerHTML = buildSheetHTML(viewDateKey, true);
   nextEl.innerHTML = buildSheetHTML(nextDateKey, false);
 
-  // 纸页内交互（不触发撕页拖拽）
   const evBtn = activeEl.querySelector('[data-role="cycle-event"]');
   if (evBtn) {
     evBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -273,7 +279,6 @@ function renderAll() {
     });
   }
 
-  // 顶部与底部状态同步
   const pending = getPendingTearCount(state);
   const statusDot = document.getElementById('statusDot');
   const pendingChip = document.getElementById('pendingChip');
@@ -306,14 +311,14 @@ function renderAll() {
 }
 
 // =========================================================
-// 真·连续物理手撕引擎（拖拽实时撕裂锯齿 -> 脱离1:1跟手 -> 无缝惯性飘落）
+// 真·连续物理手撕引擎（拖拽与撕断时纸页自动切到黑金属夹上方！）
 // =========================================================
 const activeEl = document.getElementById('activeSheet');
 const underShadow = document.getElementById('underShadow');
 const ripMeter = document.getElementById('ripMeter');
 
 const phys = {
-  state: 'idle', // idle | dragging | springBack | autoRip | falling
+  state: 'idle',
   tx: 0, ty: 0, rot: 0, skewX: 0, opacity: 1,
   vx: 0, vy: 0, vrot: 0,
   rip: 0,
@@ -331,6 +336,10 @@ let rafId = 0;
 let lastFrameTs = 0;
 
 function applySheetTransform() {
+  // 只要纸页处于拖拽/撕裂/飘落状态，立即切至最顶层（高于黑金属夹与顶栏）
+  const shouldLift = phys.state !== 'idle' && (phys.moved || phys.detached || phys.state === 'autoRip' || phys.state === 'falling' || phys.state === 'springBack');
+  activeEl.classList.toggle('lifted', shouldLift);
+
   activeEl.style.transform = `translate3d(${phys.tx.toFixed(1)}px, ${phys.ty.toFixed(1)}px, 0) rotate(${phys.rot.toFixed(2)}deg) skewX(${phys.skewX.toFixed(2)}deg)`;
   activeEl.style.opacity = phys.opacity.toFixed(3);
   const reveal = Math.min(1, Math.max(phys.rip, Math.hypot(phys.tx, phys.ty) / 260));
@@ -361,7 +370,6 @@ function canTearCurrentPage() {
   if (freeTearMode) return true;
   if (getPendingTearCount(state) > 0) return true;
 
-  // 已在真实今日：温润轻抖提醒，不误撕明天
   soundEngine.playUiTick();
   showToast('已经撕到今天啦，点右上角「试撕」可随心预看未来');
   phys.state = 'springBack';
@@ -369,6 +377,59 @@ function canTearCurrentPage() {
   phys.rot = -1.4;
   ensureLoop();
   return false;
+}
+
+function checkSpecialCeremonies(prevDate, nextDate) {
+  const prevInfo = getDateInfo(prevDate);
+  const nextInfo = getDateInfo(nextDate);
+
+  // 1. 公历跨年（12/31 -> 1/1）
+  if (nextInfo.year > prevInfo.year) {
+    openCeremony('newyear', { fromYear: prevInfo.year, toYear: nextInfo.year });
+    return;
+  }
+
+  // 2. 农历春节（除夕 -> 大年初一）
+  if (nextInfo.lunarMonth === '正月' && nextInfo.lunarDay === '初一') {
+    openCeremony('spring', {
+      fromGanzhi: `${prevInfo.gzYear.slice(0, 2)}${prevInfo.zodiac}年`,
+      toGanzhi: `${nextInfo.gzYear.slice(0, 2)}${nextInfo.zodiac}年`,
+      zodiac: nextInfo.zodiac,
+    });
+    return;
+  }
+
+  // 3. 检查全部事件：生日当天 > 纪念日里程碑 > 普通倒数日当天
+  const computedEvents = state.events.map(e => computeEventForDate(e, nextDate)).filter(Boolean);
+
+  const bday = computedEvents.find(c => c.kind === 'birthday' && c.isToday);
+  if (bday) {
+    openCeremony('birthday', { title: bday.title, age: bday.age });
+    return;
+  }
+
+  const anniv = computedEvents.find(c => c.kind === 'anniversary' && c.isMilestone);
+  if (anniv) {
+    openCeremony('anniversary', {
+      title: anniv.title,
+      milestoneLabel: anniv.milestoneLabel || `第 ${anniv.nthDay} 天`,
+      nthDay: anniv.nthDay,
+      years: anniv.years,
+    });
+    return;
+  }
+
+  const targetDay = computedEvents.find(c => c.kind === 'countdown' && c.isToday);
+  if (targetDay) {
+    soundEngine.playMilestoneChime();
+    launchConfetti();
+    showToast(`就是今天！「${targetDay.title}」加油！`);
+    return;
+  }
+
+  if (!freeTearMode && nextDate === getTodayKey()) {
+    showToast('已撕至今日，祝今天一切顺利');
+  }
 }
 
 function completeTearAdvance() {
@@ -384,22 +445,7 @@ function completeTearAdvance() {
 
   resetPhysicsToIdle();
   renderAll();
-
-  // 仪式感彩蛋：跨年、抵达真实今日的倒数目标日/里程碑
-  const nextInfo = getDateInfo(viewDateKey);
-  const prevInfo = getDateInfo(prevDate);
-  const evObj = getActiveEventObj();
-  const ev = evObj ? computeEventForDate(evObj, viewDateKey) : null;
-
-  if (nextInfo.year > prevInfo.year) {
-    openNewYearCeremony(prevInfo.year, nextInfo.year);
-  } else if (ev && (ev.isToday || ev.isMilestone)) {
-    soundEngine.playMilestoneChime();
-    launchConfetti();
-    showToast(ev.isToday ? `今天是「${ev.title}」!` : `「${ev.title}」达成第 ${ev.num} 天里程碑！`);
-  } else if (!freeTearMode && viewDateKey === getTodayKey()) {
-    showToast('已撕至今日，祝今天一切顺利');
-  }
+  checkSpecialCeremonies(prevDate, viewDateKey);
 }
 
 function ensureLoop() {
@@ -635,19 +681,26 @@ document.querySelectorAll('[data-close]').forEach(btn => {
 });
 
 // =========================================================
-// 倒数日 & 纪念日 CRUD
+// 倒数日 / 生日 / 纪念日 CRUD
 // =========================================================
 let formKind = 'countdown';
 let formRepeat = false;
 let formPin = true;
 
 function syncEventFormUI() {
-  const thumb = document.getElementById('evKindThumb');
-  thumb.style.transform = formKind === 'countdown' ? 'translateX(0%)' : 'translateX(100%)';
+  const kindIdx = ['countdown', 'birthday', 'anniversary'].indexOf(formKind);
+  document.getElementById('evKindThumb').style.transform = `translateX(${Math.max(0, kindIdx) * 100}%)`;
   document.querySelectorAll('#evKindSeg .seg-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.kind === formKind);
   });
+
+  const dateLabel = document.getElementById('evDateLabel');
+  if (formKind === 'countdown') dateLabel.textContent = '目标日期';
+  else if (formKind === 'birthday') dateLabel.textContent = '出生日期（或生日日期，每年自动循环）';
+  else dateLabel.textContent = '起始纪念日期';
+
   document.getElementById('repeatRow').style.display = formKind === 'countdown' ? 'flex' : 'none';
+  document.getElementById('startDateRow').style.display = (formKind === 'countdown' && !formRepeat) ? 'block' : 'none';
   document.getElementById('evRepeatSwitch').classList.toggle('on', formRepeat);
   document.getElementById('evPinSwitch').classList.toggle('on', formPin);
 }
@@ -656,6 +709,7 @@ function resetEventForm() {
   document.getElementById('evEditId').value = '';
   document.getElementById('evTitleInput').value = '';
   document.getElementById('evDateInput').value = getTodayKey();
+  document.getElementById('evStartDateInput').value = getTodayKey();
   formKind = 'countdown';
   formRepeat = false;
   formPin = true;
@@ -667,27 +721,34 @@ function resetEventForm() {
 function renderEventsList() {
   const box = document.getElementById('eventsList');
   if (!state.events.length) {
-    box.innerHTML = '<div class="empty-state">还没有倒数日或纪念日，在上方写一个吧。</div>';
+    box.innerHTML = '<div class="empty-state">还没有倒数日、生日或纪念日，在上方写一个吧。</div>';
     return;
   }
   const refDate = getTodayKey();
+  const kindLabels = { countdown: '倒数', birthday: '生日', anniversary: '纪念' };
   box.innerHTML = state.events.map(ev => {
     const info = computeEventForDate(ev, refDate);
     return `
       <div class="panel-card event-list-item">
         <div class="row-between">
           <div>
-            <div style="font-size:14px; font-weight:600; display:flex; align-items:center; gap:6px;">
+            <div style="font-size:14px; font-weight:600; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
               <span>${esc(ev.title)}</span>
+              <span class="day-badge" style="font-size:10px; padding:2px 7px;">${kindLabels[ev.kind] || '倒数'}</span>
               ${ev.pinned ? '<span class="day-badge" style="font-size:10px; padding:2px 7px;">首页置顶</span>' : ''}
             </div>
             <div class="event-list-meta" style="margin-top:3px;">${esc(info.subHint)}</div>
           </div>
-          <div style="text-align:right;">
+          <div style="text-align:right; flex-shrink:0;">
             <span class="event-num tabular-nums">${esc(info.num)}</span>
             <span class="event-unit">${esc(info.unit)}</span>
           </div>
         </div>
+        ${info.progress !== null && info.progress !== undefined ? `
+          <div class="progress-track" style="margin:2px 0;">
+            <div class="progress-fill" style="width:${(info.progress * 100).toFixed(1)}%;"></div>
+          </div>
+        ` : ''}
         <div style="display:flex; gap:8px; justify-content:flex-end;">
           ${!ev.pinned ? `<button type="button" class="btn-subtle" data-pin="${ev.id}">置顶</button>` : ''}
           <button type="button" class="btn-subtle" data-edit="${ev.id}">编辑</button>
@@ -716,6 +777,7 @@ function renderEventsList() {
       document.getElementById('evEditId').value = target.id;
       document.getElementById('evTitleInput').value = target.title;
       document.getElementById('evDateInput').value = target.date;
+      document.getElementById('evStartDateInput').value = target.startDate || getTodayKey();
       formKind = target.kind || 'countdown';
       formRepeat = Boolean(target.repeatYearly);
       formPin = Boolean(target.pinned);
@@ -762,6 +824,7 @@ document.getElementById('eventForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const title = document.getElementById('evTitleInput').value.trim();
   const date = document.getElementById('evDateInput').value;
+  const startDate = document.getElementById('evStartDateInput').value || getTodayKey();
   const editId = document.getElementById('evEditId').value;
   if (!title || !date) return;
 
@@ -770,8 +833,9 @@ document.getElementById('eventForm').addEventListener('submit', (e) => {
     id: editId || undefined,
     title,
     date,
+    startDate,
     kind: formKind,
-    repeatYearly: formKind === 'countdown' ? formRepeat : false,
+    repeatYearly: formKind === 'birthday' ? true : (formKind === 'countdown' ? formRepeat : false),
     pinned: formPin,
   });
   selectPinnedEventIndex();
@@ -840,7 +904,7 @@ function renderArchiveList() {
 }
 
 // =========================================================
-// 顶栏、底部坞与设置控制
+// 顶栏、底部坞、设置、每日提醒与本地备份
 // =========================================================
 document.getElementById('tearBtn').addEventListener('click', () => {
   triggerAutoTear();
@@ -909,8 +973,116 @@ document.getElementById('hapticsSwitch').addEventListener('click', () => {
   soundEngine.playUiTick();
 });
 
+// 每日撕页轻提醒
+function syncReminderUI() {
+  const sw = document.getElementById('reminderSwitch');
+  sw.classList.toggle('on', Boolean(state.reminderOn));
+  sw.setAttribute('aria-checked', String(Boolean(state.reminderOn)));
+  document.getElementById('reminderTimeRow').style.display = state.reminderOn ? 'flex' : 'none';
+  document.getElementById('reminderTimeInput').value = state.reminderTime || '08:00';
+}
+
+document.getElementById('reminderSwitch').addEventListener('click', async () => {
+  soundEngine.playUiTick();
+  state.reminderOn = !state.reminderOn;
+  saveState(state);
+  syncReminderUI();
+  const res = await syncAndroidReminder(state);
+  if (!res.ok) {
+    showToast(`提醒设置未完成：${res.error}`);
+  } else if (state.reminderOn) {
+    showToast(`已开启每日 ${state.reminderTime} 撕页轻提醒`);
+  } else {
+    showToast('已关闭每日提醒');
+  }
+});
+
+document.getElementById('reminderTimeInput').addEventListener('change', async (e) => {
+  const val = e.target.value;
+  if (!val) return;
+  state.reminderTime = val;
+  saveState(state);
+  if (state.reminderOn) {
+    await syncAndroidReminder(state);
+    showToast(`每日提醒时间已更新为 ${val}`);
+  }
+});
+
+// 本地 JSON 备份导出与恢复
+document.getElementById('exportBackupBtn').addEventListener('click', async () => {
+  soundEngine.playUiTick();
+  const json = buildBackupJson(state);
+  let copied = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(json);
+      copied = true;
+    }
+  } catch (_) {}
+
+  try {
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `theday-backup-${getTodayKey()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  } catch (_) {}
+
+  showToast(copied ? '备份已导出并复制到剪贴板，可安全保存' : '备份文件已生成导出');
+});
+
+document.getElementById('openImportBtn').addEventListener('click', () => {
+  soundEngine.playUiTick();
+  document.getElementById('backupPasteArea').value = '';
+  closeModal('settingsModal');
+  openModal('backupModal');
+});
+
+document.getElementById('pickBackupFileBtn').addEventListener('click', () => {
+  soundEngine.playUiTick();
+  document.getElementById('backupFileInput').click();
+});
+
+document.getElementById('backupFileInput').addEventListener('change', (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    document.getElementById('backupPasteArea').value = String(reader.result || '');
+    showToast('已读取备份文件，点下方「确认恢复数据」生效');
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+});
+
+document.getElementById('confirmImportBtn').addEventListener('click', async () => {
+  soundEngine.playUiTick();
+  const txt = document.getElementById('backupPasteArea').value;
+  const res = applyBackupJson(state, txt);
+  if (!res.ok) {
+    showToast(res.error);
+    return;
+  }
+  soundEngine.configure({ soundOn: state.soundOn, hapticsOn: state.hapticsOn });
+  document.getElementById('soundSwitch').classList.toggle('on', state.soundOn);
+  document.getElementById('hapticsSwitch').classList.toggle('on', state.hapticsOn);
+  applyTheme(state.theme);
+  syncReminderUI();
+  await syncAndroidReminder(state);
+  freeTearMode = false;
+  viewDateKey = state.realCurrentDate;
+  selectPinnedEventIndex();
+  renderAll();
+  closeModal('backupModal');
+  showToast(res.summary);
+});
+
 // =========================================================
-// 国内镜像直连应用内更新逻辑
+// 国内镜像直连应用内更新
 // =========================================================
 document.getElementById('versionBadge').textContent = `v${getAppVersion()}`;
 document.getElementById('customMirrorInput').value = state.customMirrorPrefix || '';
@@ -990,7 +1162,6 @@ document.getElementById('installUpdateBtn').addEventListener('click', async () =
   }
 });
 
-// 跨午夜自动感知新的一天
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     renderAll();
@@ -998,7 +1169,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // =========================================================
-// 方案 C+ 放慢版「锯齿拆封揭幕」开屏动画（仅冷启动播一次，轻点可跳过）
+// 方案 C+ 放慢版「锯齿拆封揭幕」开屏动画
 // =========================================================
 function playColdStartSplash() {
   const root = document.getElementById('splashRoot');
@@ -1074,7 +1245,6 @@ function playColdStartSplash() {
 
   root.addEventListener('click', dismissNow, { once: true });
 
-  // 放慢版节奏：1.48s 时沿锯齿线拆封双幕退场，2.30s 完成无缝卸载
   tUnseal = setTimeout(() => {
     if (dismissed) return;
     soundEngine.playUnsealWhisper();
@@ -1092,41 +1262,57 @@ function playColdStartSplash() {
 }
 
 // =========================================================
-// 跨年撕页仪式（年份机械滚轮 + 香槟金极简烟花 + Google Flow 纯音乐）
+// 四大重要时刻专属仪式引擎（公历跨年 / 农历春节 / 生日 / 纪念日）
 // =========================================================
 let nyRaf = 0;
 let nyParticles = [];
 let nyAmbientDust = [];
 let nyMusicMuted = false;
+let activeCeremonyScene = 'newyear';
 
-function startNewYearCanvas() {
+const CEREMONY_PALETTES = {
+  newyear: ['#F5DFAC', '#E8C67D', '#FAF6EE', '#E07A5F', '#F3C88B'],
+  spring: ['#F5D07A', '#E63946', '#FFB703', '#FFDDD2', '#F4A261'],
+  birthday: ['#FFE5B4', '#F7B267', '#F79D65', '#FAF6EE', '#E8C67D'],
+  anniversary: ['#F9C6D0', '#F5DFAC', '#E8A5B8', '#FAF6EE', '#E07A5F'],
+};
+
+const CEREMONY_MUSIC_LABELS = {
+  newyear: '♪ Midnight Glow · 跨年序曲',
+  spring: '♪ 五声古筝 · 新春雅韵',
+  birthday: '♪ 八音盒 · 生日小调',
+  anniversary: '♪ 柔音钢琴 · 纪念序曲',
+};
+
+function startCeremonyCanvas(scene = 'newyear') {
   const canvas = document.getElementById('nyCanvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  let W = window.innerWidth;
-  let H = window.innerHeight;
+  const W = window.innerWidth;
+  const H = window.innerHeight;
   canvas.width = W * dpr;
   canvas.height = H * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  const palette = ['#F5DFAC', '#E8C67D', '#FAF6EE', '#E07A5F', '#F3C88B'];
+  const palette = CEREMONY_PALETTES[scene] || CEREMONY_PALETTES.newyear;
   nyParticles = [];
-  nyAmbientDust = Array.from({ length: 34 }, () => ({
+  nyAmbientDust = Array.from({ length: 36 }, () => ({
     x: Math.random() * W,
     y: Math.random() * H,
-    r: 1 + Math.random() * 1.8,
-    vy: -12 - Math.random() * 20,
+    r: 1.1 + Math.random() * 2.0,
+    vy: -12 - Math.random() * 22,
     vx: (Math.random() - 0.5) * 10,
-    alpha: 0.18 + Math.random() * 0.45,
+    alpha: 0.2 + Math.random() * 0.45,
     phase: Math.random() * Math.PI * 2,
+    color: palette[Math.floor(Math.random() * palette.length)],
   }));
 
   const spawnBurst = (bx, by) => {
-    const count = 34;
+    const count = scene === 'newyear' || scene === 'spring' ? 34 : 22;
     for (let i = 0; i < count; i++) {
       const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.16;
-      const spd = 75 + Math.random() * 165;
+      const spd = (scene === 'anniversary' ? 50 : 75) + Math.random() * 145;
       nyParticles.push({
         x: bx,
         y: by,
@@ -1135,23 +1321,20 @@ function startNewYearCanvas() {
         size: 1.8 + Math.random() * 2.2,
         color: palette[i % palette.length],
         life: 1,
-        decay: 0.52 + Math.random() * 0.35,
+        decay: 0.48 + Math.random() * 0.32,
       });
     }
   };
 
-  // 首波克制香槟金绽放
-  spawnBurst(W * 0.5, H * 0.28);
-  let nextBurstTimer = 1.1;
+  spawnBurst(W * 0.5, H * 0.26);
+  let nextBurstTimer = 1.15;
   let last = performance.now();
 
   const tick = (now) => {
     const dt = Math.min(0.034, (now - last) / 1000);
     last = now;
-
     ctx.clearRect(0, 0, W, H);
 
-    // 柔和上升星尘
     for (const d of nyAmbientDust) {
       d.phase += dt * 1.8;
       d.y += d.vy * dt;
@@ -1161,22 +1344,21 @@ function startNewYearCanvas() {
         d.x = Math.random() * W;
       }
       ctx.globalAlpha = d.alpha * (0.65 + 0.35 * Math.sin(d.phase));
-      ctx.fillStyle = '#F5DFAC';
+      ctx.fillStyle = d.color;
       ctx.beginPath();
       ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // 定时轻巧烟花
     nextBurstTimer -= dt;
     if (nextBurstTimer <= 0) {
-      nextBurstTimer = 1.65 + Math.random() * 1.1;
+      nextBurstTimer = 1.7 + Math.random() * 1.1;
       spawnBurst(W * (0.22 + Math.random() * 0.56), H * (0.18 + Math.random() * 0.28));
     }
 
     for (let i = nyParticles.length - 1; i >= 0; i--) {
       const p = nyParticles[i];
-      p.vy += 120 * dt;
+      p.vy += 110 * dt;
       p.vx *= Math.pow(0.28, dt);
       p.vy *= Math.pow(0.45, dt);
       p.x += p.vx * dt;
@@ -1200,7 +1382,7 @@ function startNewYearCanvas() {
   nyRaf = requestAnimationFrame(tick);
 }
 
-function stopNewYearCanvas() {
+function stopCeremonyCanvas() {
   if (nyRaf) {
     cancelAnimationFrame(nyRaf);
     nyRaf = 0;
@@ -1212,67 +1394,125 @@ function stopNewYearCanvas() {
   }
 }
 
-function openNewYearCeremony(fromYear, toYear) {
+function openCeremony(scene, opts = {}) {
   const overlay = document.getElementById('nyOverlay');
+  const kicker = document.getElementById('nyKicker');
+  const heroSlot = document.getElementById('nyHeroSlot');
   const odo = document.getElementById('nyOdometer');
+  const heading = document.getElementById('nyHeading');
+  const wish = document.getElementById('nyWish');
   const closeBtn = document.getElementById('nyCloseBtn');
   const musicPill = document.getElementById('nyMusicToggle');
   const musicText = document.getElementById('nyMusicText');
-  if (!overlay || !odo) return;
+  if (!overlay) return;
 
-  const sFrom = String(fromYear);
-  const sTo = String(toYear);
-  let html = '';
-  for (let i = 0; i < sTo.length; i++) {
-    const a = sFrom[i] || '0';
-    const b = sTo[i] || '0';
-    if (a === b) {
-      html += `<span class="ny-digit-slot">${esc(b)}</span>`;
-    } else {
-      html += `
-        <span class="ny-digit-slot">
-          <span class="ny-digit-strip" data-roll-delay="${(i * 120)}">
-            <span>${esc(a)}</span>
-            <span class="ny-new-digit">${esc(b)}</span>
+  activeCeremonyScene = scene;
+  overlay.setAttribute('data-scene', scene);
+  heroSlot.innerHTML = '';
+  odo.innerHTML = '';
+  odo.style.display = 'none';
+
+  if (scene === 'newyear') {
+    const fromYear = opts.fromYear || new Date().getFullYear();
+    const toYear = opts.toYear || (fromYear + 1);
+    kicker.textContent = 'NEW YEAR CEREMONY · 跨年时刻';
+    odo.style.display = 'flex';
+    const sFrom = String(fromYear);
+    const sTo = String(toYear);
+    let html = '';
+    for (let i = 0; i < sTo.length; i++) {
+      const a = sFrom[i] || '0';
+      const b = sTo[i] || '0';
+      if (a === b) {
+        html += `<span class="ny-digit-slot">${esc(b)}</span>`;
+      } else {
+        html += `
+          <span class="ny-digit-slot">
+            <span class="ny-digit-strip" data-roll-delay="${i * 120}">
+              <span>${esc(a)}</span>
+              <span class="ny-new-digit">${esc(b)}</span>
+            </span>
           </span>
-        </span>
-      `;
+        `;
+      }
     }
+    odo.innerHTML = html;
+    heading.textContent = '新年快乐';
+    wish.innerHTML = '愿新年胜旧年，愿将来胜过往。<br />新的一年，从郑重翻开第一页开始。';
+    closeBtn.textContent = `翻开 ${toYear} 第一页`;
+  } else if (scene === 'spring') {
+    const fromGz = opts.fromGanzhi || '丙午马年';
+    const toGz = opts.toGanzhi || '丁未羊年';
+    kicker.textContent = 'SPRING FESTIVAL · 农历春节';
+    heroSlot.innerHTML = `
+      <div class="ny-hero-badge">${esc(toGz)}</div>
+      <div class="ny-hero-sub">辞别 ${esc(fromGz)} · 喜迎正月初一</div>
+    `;
+    heading.textContent = '新春大吉';
+    wish.innerHTML = '岁岁常欢愉，年年皆胜意。<br />愿新岁烟火向星辰，所愿皆成真。';
+    closeBtn.textContent = '喜迎大年初一';
+  } else if (scene === 'birthday') {
+    const title = opts.title || '生日快乐';
+    const age = opts.age || 0;
+    kicker.textContent = 'HAPPY BIRTHDAY · 生辰之喜';
+    heroSlot.innerHTML = `
+      <svg class="ny-candle-icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M32 10c3 5 5 8 5 11a5 5 0 0 1-10 0c0-3 2-6 5-11z" fill="#F5DFAC" stroke="#F5DFAC"/>
+        <rect x="28" y="26" width="8" height="16" rx="2"/>
+        <path d="M14 42h36a3 3 0 0 1 3 3v9H11v-9a3 3 0 0 1 3-3z"/>
+        <path d="M12 49c4 0 5-3 9-3s5 3 11 3 7-3 11-3 5 3 9 3"/>
+      </svg>
+      <div class="ny-hero-badge">${esc(title)}</div>
+      ${age > 0 ? `<div class="ny-hero-sub">第 ${age} 个春秋 · 闪闪发光</div>` : ''}
+    `;
+    heading.textContent = '生辰快乐';
+    wish.innerHTML = '愿你永远热爱、永远自在，<br />在属于自己的季节里热烈盛开。';
+    closeBtn.textContent = '收下今日祝福';
+  } else {
+    const title = opts.title || '重要纪念日';
+    const milestone = opts.milestoneLabel || '第 365 天';
+    kicker.textContent = 'ANNIVERSARY · 珍贵纪念';
+    heroSlot.innerHTML = `
+      <div class="ny-hero-badge">${esc(milestone)}</div>
+      <div class="ny-hero-sub">${esc(title)}</div>
+    `;
+    heading.textContent = '纪念日快乐';
+    wish.innerHTML = '每一个并肩走过的平凡日子，<br />都在时间里沉淀成最闪亮的凭证。';
+    closeBtn.textContent = '继续书写下一章';
   }
-  odo.innerHTML = html;
-  closeBtn.textContent = `翻开 ${toYear} 第一页`;
 
   nyMusicMuted = !state.soundOn;
   musicPill.classList.toggle('muted', nyMusicMuted);
-  musicText.textContent = nyMusicMuted ? '♪ 音乐已静音（点此开启）' : '♪ Midnight Glow · 跨年序曲';
+  musicText.textContent = nyMusicMuted ? '♪ 音乐已静音（点此开启）' : CEREMONY_MUSIC_LABELS[scene];
 
   overlay.classList.add('open');
-  startNewYearCanvas();
+  startCeremonyCanvas(scene);
 
   if (!nyMusicMuted) {
-    soundEngine.playNewYearMusic();
+    soundEngine.playCeremonyAudio(scene);
   }
 
-  // 延迟 420ms 后触发年份数字滚轮平滑上翻
-  setTimeout(() => {
-    odo.querySelectorAll('.ny-digit-strip').forEach((strip) => {
-      const delay = Number(strip.dataset.rollDelay || 0);
-      setTimeout(() => strip.classList.add('rolled'), delay);
-    });
-  }, 420);
+  if (scene === 'newyear') {
+    setTimeout(() => {
+      odo.querySelectorAll('.ny-digit-strip').forEach((strip) => {
+        const delay = Number(strip.dataset.rollDelay || 0);
+        setTimeout(() => strip.classList.add('rolled'), delay);
+      });
+    }, 420);
+  }
 }
 
-function closeNewYearCeremony() {
+function closeCeremony() {
   const overlay = document.getElementById('nyOverlay');
   if (!overlay) return;
   overlay.classList.remove('open');
-  soundEngine.stopNewYearMusic(false);
-  setTimeout(stopNewYearCanvas, 620);
+  soundEngine.stopCeremonyAudio(false);
+  setTimeout(stopCeremonyCanvas, 620);
 }
 
 document.getElementById('nyCloseBtn')?.addEventListener('click', () => {
   soundEngine.playUiTick();
-  closeNewYearCeremony();
+  closeCeremony();
 });
 
 document.getElementById('nyMusicToggle')?.addEventListener('click', () => {
@@ -1281,22 +1521,40 @@ document.getElementById('nyMusicToggle')?.addEventListener('click', () => {
   const txt = document.getElementById('nyMusicText');
   pill.classList.toggle('muted', nyMusicMuted);
   if (nyMusicMuted) {
-    soundEngine.stopNewYearMusic(false);
+    soundEngine.stopCeremonyAudio(false);
     txt.textContent = '♪ 音乐已静音（点此开启）';
   } else {
     const prevSound = soundEngine.soundOn;
     soundEngine.soundOn = true;
-    soundEngine.playNewYearMusic();
+    soundEngine.playCeremonyAudio(activeCeremonyScene);
     soundEngine.soundOn = prevSound;
-    txt.textContent = '♪ Midnight Glow · 跨年序曲';
+    txt.textContent = CEREMONY_MUSIC_LABELS[activeCeremonyScene];
   }
 });
 
-document.getElementById('previewNewYearBtn')?.addEventListener('click', () => {
-  soundEngine.playUiTick();
-  closeModal('settingsModal');
-  const curYear = new Date().getFullYear();
-  openNewYearCeremony(curYear, curYear + 1);
+document.querySelectorAll('[data-preview-ceremony]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    soundEngine.playUiTick();
+    const scene = btn.dataset.previewCeremony;
+    closeModal('settingsModal');
+    const curYear = new Date().getFullYear();
+    if (scene === 'newyear') {
+      openCeremony('newyear', { fromYear: curYear, toYear: curYear + 1 });
+    } else if (scene === 'spring') {
+      const nextSp = getDateInfo('2027-02-06');
+      const prevSp = getDateInfo('2027-02-05');
+      openCeremony('spring', {
+        fromGanzhi: `${prevSp.gzYear.slice(0, 2)}${prevSp.zodiac}年`,
+        toGanzhi: `${nextSp.gzYear.slice(0, 2)}${nextSp.zodiac}年`,
+      });
+    } else if (scene === 'birthday') {
+      const bEv = state.events.find(e => e.kind === 'birthday');
+      openCeremony('birthday', { title: bEv ? bEv.title : '生日快乐', age: 0 });
+    } else {
+      const aEv = state.events.find(e => e.kind === 'anniversary');
+      openCeremony('anniversary', { title: aEv ? aEv.title : '重要纪念日', milestoneLabel: '第 365 天 · 1 周年' });
+    }
+  });
 });
 
 // =========================================================
@@ -1306,6 +1564,7 @@ soundEngine.configure({ soundOn: state.soundOn, hapticsOn: state.hapticsOn });
 document.getElementById('soundSwitch').classList.toggle('on', state.soundOn);
 document.getElementById('hapticsSwitch').classList.toggle('on', state.hapticsOn);
 applyTheme(state.theme);
+syncReminderUI();
 selectPinnedEventIndex();
 resetEventForm();
 renderAll();

@@ -322,6 +322,9 @@ html, body {
   z-index: 3;
   cursor: grab;
 }
+.cal-sheet.active.lifted {
+  z-index: 30;
+}
 .cal-sheet.active:active {
   cursor: grabbing;
 }
@@ -442,12 +445,14 @@ html, body {
 }
 
 .event-card {
+  position: relative;
+  overflow: hidden;
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 11px 14px;
+  padding: 11px 14px 13px;
   border-radius: 15px;
   background: var(--accent-soft);
   border: 1px solid var(--hairline);
@@ -458,6 +463,23 @@ html, body {
 }
 .event-card:active {
   transform: scale(0.985);
+}
+
+.event-prog-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.5px;
+  background: rgba(127, 127, 127, 0.12);
+}
+
+.event-prog-fill {
+  height: 100%;
+  background: var(--accent);
+  opacity: 0.78;
+  border-radius: 0 2px 2px 0;
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .event-left {
@@ -1186,7 +1208,7 @@ html, body {
 }
 
 /* =========================================================
-   跨年撕页仪式覆盖层（极简香槟金粒子 + 年份滚轮 + 专属配乐）
+   多场景专属仪式覆盖层（公历跨年 / 农历春节 / 生日 / 纪念日）
    ========================================================= */
 .ny-overlay {
   position: fixed;
@@ -1204,10 +1226,60 @@ html, body {
   pointer-events: none;
   transition: opacity 0.6s ease, visibility 0.6s ease;
 }
+.ny-overlay[data-scene="spring"] {
+  background: radial-gradient(circle at 50% 32%, #4A1518 0%, #240B0D 62%, #140607 100%);
+}
+.ny-overlay[data-scene="birthday"] {
+  background: radial-gradient(circle at 50% 34%, #312319 0%, #19120E 64%, #0E0A08 100%);
+}
+.ny-overlay[data-scene="anniversary"] {
+  background: radial-gradient(circle at 50% 34%, #2F1D27 0%, #181016 64%, #0E090C 100%);
+}
 .ny-overlay.open {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
+}
+
+.ny-hero-badge {
+  font-size: 40px;
+  font-weight: 300;
+  letter-spacing: 0.08em;
+  color: #F5DFAC;
+  line-height: 1.25;
+  margin-bottom: 4px;
+}
+
+.ny-hero-sub {
+  font-size: 13px;
+  letter-spacing: 0.18em;
+  color: rgba(250, 246, 238, 0.72);
+  margin-top: 6px;
+}
+
+.ny-candle-icon {
+  width: 58px;
+  height: 58px;
+  margin-bottom: 14px;
+  color: #F5DFAC;
+}
+
+.ceremony-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.time-input-pill {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--hairline);
+  background: var(--input-bg);
+  color: var(--paper-ink);
+  font-size: 13px;
+  font-family: inherit;
+  outline: none;
 }
 
 #nyCanvas {

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="app-version" content="1.1.0" />
+  <meta name="app-version" content="1.2.0" />
   <meta name="theme-color" content="#ECE7DE" />
   <title>Theday</title>
   <link rel="stylesheet" href="css/style.css" />
@@ -18,15 +18,16 @@
     <div class="splash-seam-flash"></div>
   </div>
 
-  <!-- 跨年撕页专属仪式层（年份机械滚轮 + 香槟金烟花粒子 + Google Flow 专属配乐） -->
-  <div id="nyOverlay" class="ny-overlay" role="dialog" aria-modal="true" aria-label="跨年仪式">
+  <!-- 四大专属仪式层（公历跨年 / 农历春节 / 生日 / 纪念日） -->
+  <div id="nyOverlay" class="ny-overlay" data-scene="newyear" role="dialog" aria-modal="true" aria-label="重要时刻仪式">
     <canvas id="nyCanvas"></canvas>
     <div class="ny-content">
-      <div class="ny-kicker">NEW YEAR CEREMONY · 跨年时刻</div>
+      <div id="nyKicker" class="ny-kicker">NEW YEAR CEREMONY · 跨年时刻</div>
+      <div id="nyHeroSlot"></div>
       <div id="nyOdometer" class="ny-year-odometer tabular-nums"></div>
       <div class="ny-divider"></div>
-      <h2 class="ny-heading">新年快乐</h2>
-      <p class="ny-wish">愿新年胜旧年，愿将来胜过往。<br />新的一年，从郑重翻开第一页开始。</p>
+      <h2 id="nyHeading" class="ny-heading">新年快乐</h2>
+      <p id="nyWish" class="ny-wish">愿新年胜旧年，愿将来胜过往。<br />新的一年，从郑重翻开第一页开始。</p>
       <button type="button" id="nyMusicToggle" class="ny-music-pill">
         <span class="ny-music-dot"></span>
         <span id="nyMusicText">♪ Midnight Glow · 跨年序曲</span>
@@ -109,23 +110,28 @@
       <div class="sheet-body">
         <form id="eventForm" class="panel-card" style="display:flex; flex-direction:column; gap:12px;">
           <input type="hidden" id="evEditId" value="" />
-          <div class="seg-control two-col" id="evKindSeg">
+          <div class="seg-control" id="evKindSeg">
             <div class="seg-thumb" id="evKindThumb"></div>
-            <button type="button" class="seg-btn active" data-kind="countdown">倒数日（还有 X 天）</button>
-            <button type="button" class="seg-btn" data-kind="anniversary">纪念日（已经第 X 天）</button>
+            <button type="button" class="seg-btn active" data-kind="countdown">倒数日</button>
+            <button type="button" class="seg-btn" data-kind="birthday">生日</button>
+            <button type="button" class="seg-btn" data-kind="anniversary">纪念日</button>
           </div>
           <div>
             <label class="field-label" for="evTitleInput">事件名称</label>
-            <input id="evTitleInput" class="field-input" type="text" maxlength="20" placeholder="例如：放寒假、毕业旅行、恋爱纪念日" required />
+            <input id="evTitleInput" class="field-input" type="text" maxlength="20" placeholder="例如：国网考试、我的生日、在一起纪念日" required />
           </div>
           <div>
-            <label class="field-label" for="evDateInput">目标 / 起始日期</label>
+            <label class="field-label" id="evDateLabel" for="evDateInput">目标日期</label>
             <input id="evDateInput" class="field-input" type="date" required />
+          </div>
+          <div id="startDateRow">
+            <label class="field-label" for="evStartDateInput">进度条起始日（可选，默认今天）</label>
+            <input id="evStartDateInput" class="field-input" type="date" />
           </div>
           <div id="repeatRow" class="row-between">
             <div>
               <div style="font-size:13px; font-weight:500;">每年循环</div>
-              <div style="font-size:11px; color:var(--muted);">适合生日、节日，过完今年自动倒数明年</div>
+              <div style="font-size:11px; color:var(--muted);">过完今年自动倒数明年</div>
             </div>
             <button type="button" id="evRepeatSwitch" class="switch" role="switch" aria-checked="false"></button>
           </div>
@@ -241,19 +247,73 @@
           </details>
         </div>
 
-        <!-- 桌面小组件说明 & 跨年仪式预演 -->
-        <div class="panel-card" style="display:flex; flex-direction:column; gap:10px;">
+        <!-- 每日轻提醒 -->
+        <div class="panel-card" style="display:flex; flex-direction:column; gap:12px;">
           <div class="row-between">
             <div>
-              <div style="font-size:13px; font-weight:600;">跨年撕页仪式</div>
-              <div style="font-size:11px; color:var(--muted);">撕下 12 月 31 日迎接新一年时自动触发（含专属纯音乐）</div>
+              <div style="font-size:13px; font-weight:600;">每日撕页轻提醒</div>
+              <div style="font-size:11px; color:var(--muted);">若到点前已撕过今日页会自动静音不打扰</div>
             </div>
-            <button type="button" id="previewNewYearBtn" class="btn-subtle">预演</button>
+            <button type="button" id="reminderSwitch" class="switch" role="switch" aria-checked="false"></button>
           </div>
-          <div style="border-top:1px solid var(--hairline); padding-top:10px; font-size:12px; color:var(--muted); line-height:1.6;">
-            <div style="font-size:13px; font-weight:600; color:var(--paper-ink); margin-bottom:4px;">桌面小组件（零冲突跨零点自动更新）</div>
-            在手机桌面长按空白处 → 添加「服务卡片 / 窗口小工具」→ 找到 <strong>Theday</strong>，即可摆放 <strong>2×2</strong> 或 <strong>4×2</strong> 卡片。桌面始终准时显示今天与准确倒数天数，未撕旧页仅在角落轻提示。
+          <div id="reminderTimeRow" class="row-between" style="display:none;">
+            <span style="font-size:12px; color:var(--muted);">每日提醒时间</span>
+            <input id="reminderTimeInput" class="time-input-pill tabular-nums" type="time" value="08:00" />
           </div>
+        </div>
+
+        <!-- 四大仪式预演 -->
+        <div class="panel-card" style="display:flex; flex-direction:column; gap:10px;">
+          <div>
+            <div style="font-size:13px; font-weight:600;">重要时刻专属仪式</div>
+            <div style="font-size:11px; color:var(--muted); margin-top:2px;">撕到对应日子自动触发，也可随时点此预演</div>
+          </div>
+          <div class="ceremony-preview-grid">
+            <button type="button" class="btn-subtle" data-preview-ceremony="newyear">跨年</button>
+            <button type="button" class="btn-subtle" data-preview-ceremony="spring">春节</button>
+            <button type="button" class="btn-subtle" data-preview-ceremony="birthday">生日</button>
+            <button type="button" class="btn-subtle" data-preview-ceremony="anniversary">纪念日</button>
+          </div>
+        </div>
+
+        <!-- 一键本地备份与恢复 -->
+        <div class="panel-card" style="display:flex; flex-direction:column; gap:10px;">
+          <div>
+            <div style="font-size:13px; font-weight:600;">本地数据备份与恢复</div>
+            <div style="font-size:11px; color:var(--muted); margin-top:2px;">换手机时可完整带走倒数日、生日、纸匣与所有私人小记</div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" id="exportBackupBtn" class="btn-subtle" style="flex:1; height:36px;">导出 / 复制备份</button>
+            <button type="button" id="openImportBtn" class="btn-subtle" style="flex:1; height:36px;">恢复备份</button>
+          </div>
+          <input id="backupFileInput" type="file" accept=".json,application/json" style="display:none;" />
+        </div>
+
+        <!-- 桌面小组件说明 -->
+        <div class="panel-card" style="font-size:12px; color:var(--muted); line-height:1.6;">
+          <div style="font-size:13px; font-weight:600; color:var(--paper-ink); margin-bottom:4px;">桌面小组件（零冲突跨零点自动更新）</div>
+          在手机桌面长按空白处 → 添加「服务卡片 / 窗口小工具」→ 找到 <strong>Theday</strong>，即可摆放 <strong>2×2</strong> 或 <strong>4×2</strong> 卡片。桌面始终准时显示今天与准确倒数天数，未撕旧页仅在角落轻提示。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. 恢复本地备份弹窗 -->
+  <div id="backupModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="恢复备份">
+    <div class="bottom-sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h2 class="sheet-title">恢复本地备份</h2>
+        <button type="button" class="tactile-pill" data-close="backupModal">取消</button>
+      </div>
+      <div class="sheet-body">
+        <div class="panel-card" style="display:flex; flex-direction:column; gap:12px;">
+          <button type="button" id="pickBackupFileBtn" class="btn-subtle" style="height:38px;">从本地选择 .json 备份文件</button>
+          <div>
+            <label class="field-label" for="backupPasteArea">或直接粘贴之前复制的备份文本</label>
+            <textarea id="backupPasteArea" class="field-textarea" placeholder='{"app":"Theday","schema":1,...}'></textarea>
+          </div>
+          <button type="button" id="confirmImportBtn" class="btn-full">确认恢复数据</button>
         </div>
       </div>
     </div>
